@@ -4,7 +4,7 @@ Event sign-ups with a fair waitlist. Organizers create an event with a fixed num
 
 ![Event page: seat map with taken seats and the waiting line, attendees, waitlist and the sign-up card](docs/screenshots/event.png)
 
-**Live:** https://seats.tangokit.cloud (demo data; deployed from `main` by CI/CD, see [docs/deployment.md](docs/deployment.md)).
+**Live:** https://seats.tangokit.cloud (demo data; deployed from `main` by CI/CD, see [docs/deployment.md](docs/deployment.md)). The live demo does not send email: your private link is shown right after you sign up. To see the sign-up and "a seat opened up" emails, run it locally and open Mailpit at http://localhost:8025.
 
 > **Reviewing the take-home?** Try the [live site](https://seats.tangokit.cloud), or run it locally with `docker compose up --build` ([Quick start](#quick-start)), then read [Take-home notes](#take-home-notes) for assumptions, trade-offs, time spent and AI usage. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
 

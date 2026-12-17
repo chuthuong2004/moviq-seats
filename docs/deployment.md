@@ -79,12 +79,16 @@ All commands on the VPS, in `/opt/moviq-seats`.
 | Logs | `docker compose logs -f --tail 100 seats-app` |
 | Redeploy the current commit | GitHub → Actions → CI/CD → Run workflow (or re-run the last run) |
 | Roll back by hand | `docker image ls ghcr.io/chuthuong2004/moviq-seats` → `sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<older sha>/' .env && docker compose up -d --wait` |
-| Turn on email | Add `SMTP_URL=smtps://user:pass@host:465` (and `MAIL_FROM` for a verified sender) to `.env`, then `docker compose up -d --wait` |
+| Turn on email (off on the demo, see below) | Add `SMTP_URL=smtps://user:pass@host:465` (and `MAIL_FROM` for a verified sender) to `.env`, then `docker compose up -d --wait` |
 | Back up the database | `docker compose exec -T seats-db pg_dump -U seats seats \| gzip > seats-$(date +%F).sql.gz` |
 | Restore | `gunzip -c seats-YYYY-MM-DD.sql.gz \| docker compose exec -T seats-db psql -U seats seats` |
 | Reset the demo data | `docker compose down && docker volume rm moviq-seats_pgdata && docker compose up -d --wait` (with `SEED=1` in `.env`) |
 
-## 6. Not done yet
+## 6. Email on the live demo
+
+Email is **off on purpose** on https://seats.tangokit.cloud: `SMTP_URL` is not set, so the app logs each message instead of sending it (ADR 003 makes email best effort, so nothing else changes). Reasons: a public demo that emails any address typed into a form is an open relay for spam, and reviewers would need a real inbox to see anything. The private link is shown on screen after sign-up, and the full email flow, including the promotion email in the recipient's language, can be checked locally with Mailpit (`docker compose up`, then http://localhost:8025). Turning it on is one line in `.env` (runbook above).
+
+## 7. Not done yet
 
 - Automated off-site database backups (the `pg_dump` above is manual).
 - Uptime alerting on `/api/health`.
