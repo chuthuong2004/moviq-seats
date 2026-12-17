@@ -18,7 +18,8 @@
     "lead": "Pick an event to see who is going and take a seat.",
     "emptyTitle": "No events yet",
     "emptyBody": "Create the first one, then share its link with the people you want to invite.",
-    "loading": "Loading events"
+    "loading": "Loading events",
+    "seatsTotal": "{count, plural, one {1 seat} other {# seats}}"
   },
   "newEvent": {
     "title": "Create event",
@@ -52,7 +53,18 @@
     "fullHint": "You will be number {position} in line. If someone cancels, the first person in line gets the seat automatically and we email them.",
     "closedTitle": "Sign-ups are closed",
     "closedBody": "This event has started, so seats can no longer be taken or cancelled.",
-    "seats": "Seats"
+    "seats": "Seats",
+    "freeSeats": "{count, plural, one {seat free} other {seats free}}",
+    "takenOf": "{taken} of {capacity} seats taken",
+    "waitingCount": "{count, plural, =0 {nobody waiting} one {1 person waiting} other {# people waiting}}",
+    "legendTaken": "Taken",
+    "legendFree": "Free",
+    "legendWaiting": "Waiting",
+    "mineConfirmedTitle": "You have a seat",
+    "mineWaitlistedTitle": "You are #{position} on the waitlist",
+    "mineConfirmedBody": "You signed up on this device as {name}.",
+    "mineWaitlistedBody": "You signed up on this device as {name}. When a seat opens, the first person in line gets it automatically and we email them.",
+    "mineLink": "See or cancel your spot"
   },
   "signUp": {
     "name": "Your name",
@@ -80,7 +92,9 @@
     "copyFailed": "Could not copy. Copy the address from your browser instead.",
     "savedToast": "You have a seat",
     "waitlistToast": "You joined the waitlist",
-    "loading": "Loading your spot"
+    "loading": "Loading your spot",
+    "inLine": "in line",
+    "ticketFor": "Your spot for"
   },
   "cancel": {
     "cancelSeat": "Cancel my seat",

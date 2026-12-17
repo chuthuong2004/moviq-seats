@@ -18,7 +18,8 @@
     "lead": "Chọn một sự kiện để xem ai sẽ tham gia và giữ chỗ.",
     "emptyTitle": "Chưa có sự kiện nào",
     "emptyBody": "Tạo sự kiện đầu tiên, rồi gửi link cho những người bạn muốn mời.",
-    "loading": "Đang tải danh sách sự kiện"
+    "loading": "Đang tải danh sách sự kiện",
+    "seatsTotal": "{count} chỗ"
   },
   "newEvent": {
     "title": "Tạo sự kiện",
@@ -52,7 +53,18 @@
     "fullHint": "Bạn sẽ đứng thứ {position} trong hàng chờ. Khi có người huỷ, người đầu hàng tự động nhận chỗ và được báo qua email.",
     "closedTitle": "Đã đóng đăng ký",
     "closedBody": "Sự kiện đã bắt đầu nên không thể giữ chỗ hay huỷ chỗ nữa.",
-    "seats": "Số chỗ"
+    "seats": "Số chỗ",
+    "freeSeats": "chỗ trống",
+    "takenOf": "Đã có người {taken}/{capacity} chỗ",
+    "waitingCount": "{count, plural, =0 {chưa ai chờ} other {# người đang chờ}}",
+    "legendTaken": "Có người",
+    "legendFree": "Còn trống",
+    "legendWaiting": "Đang chờ",
+    "mineConfirmedTitle": "Bạn đã có chỗ",
+    "mineWaitlistedTitle": "Bạn đang ở vị trí #{position} trong hàng chờ",
+    "mineConfirmedBody": "Bạn đã đăng ký trên thiết bị này với tên {name}.",
+    "mineWaitlistedBody": "Bạn đã đăng ký trên thiết bị này với tên {name}. Khi có chỗ trống, người đầu hàng tự động nhận chỗ và được báo qua email.",
+    "mineLink": "Xem hoặc huỷ chỗ của bạn"
   },
   "signUp": {
     "name": "Tên của bạn",
@@ -80,7 +92,9 @@
     "copyFailed": "Không sao chép được. Hãy sao chép địa chỉ trên thanh trình duyệt.",
     "savedToast": "Bạn đã có chỗ",
     "waitlistToast": "Bạn đã vào hàng chờ",
-    "loading": "Đang tải chỗ của bạn"
+    "loading": "Đang tải chỗ của bạn",
+    "inLine": "trong hàng chờ",
+    "ticketFor": "Chỗ của bạn tại"
   },
   "cancel": {
     "cancelSeat": "Huỷ chỗ của tôi",

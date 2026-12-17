@@ -22,3 +22,12 @@ Option 3. The token is 32 random bytes (256 bits, base64url). Only its SHA-256 h
 - Whoever has the link can cancel. That is the same trust model as most event tools' "manage booking" emails.
 - A person who loses the link and the email cannot cancel. A "resend my link" form (send the link to the email on file, never show it on screen) is the first fix; it is in the README's "next" list.
 - Email is not verified, so someone can sign up with another person's address. Rate limiting reduces abuse; verification is listed as next.
+
+## Update: remembering the link on the device
+
+Testing as a user showed the event page offering "Join the waitlist" to someone already on it, because the page did not know who was looking. The private links a device has used are now kept in an httpOnly, SameSite=Lax cookie (`my_spots`, at most 20 events, Secure when served over HTTPS), written after sign-up and when a private page is opened. The event page reads it and shows "your spot" instead of the form.
+
+- It holds the same secret as the link, on the same device that already had the link. Page scripts cannot read it, and it is never logged.
+- Clearing cookies only loses the shortcut; the link in the email still works.
+- On a shared computer, the next person could open the private page from the event page. Same exposure as the link in that browser's history; acceptable for meetups, worth revisiting with accounts.
+

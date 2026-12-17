@@ -7,9 +7,10 @@ import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
 import { getPool } from "@/lib/db";
+import { addMySpot, MY_SPOTS_COOKIE, mySpotsCookieOptions } from "@/lib/my-spots";
 import { notifyPromoted, sendSignUpEmail } from "@/lib/mailer";
 import { clientIp, CREATE_EVENT_LIMIT, hit, SIGN_UP_LIMIT } from "@/lib/rate-limit";
-import { cancel, createEvent, signUp } from "@/lib/seats";
+import { cancel, createEvent, getRegistration, signUp } from "@/lib/seats";
 import {
   createEventSchema,
   fieldErrors,
@@ -76,6 +77,9 @@ export async function signUpAction(eventId: string, _prev: FormState, formData: 
   // redirect to the private link, and a mail failure cannot undo the sign-up.
   const mail = { ...parsed.data, eventId, locale, ...result };
   after(() => sendSignUpEmail(mail));
+  // Remember the spot on this device so the event page shows it instead of the form again.
+  const jar = await cookies();
+  jar.set(MY_SPOTS_COOKIE, addMySpot(jar.get(MY_SPOTS_COOKIE)?.value, eventId, result.token), mySpotsCookieOptions);
   revalidatePath(`/events/${eventId}`);
   revalidatePath("/");
   redirect(`/r/${result.token}?new=1`);
@@ -113,4 +117,20 @@ export async function setLocaleAction(locale: string): Promise<void> {
     httpOnly: true,
   });
   revalidatePath("/", "layout");
+}
+
+/**
+ * Called when someone opens their private page: remembers the spot on this device, so the
+ * event page shows "You are #2 on the waitlist" instead of the form (also after opening the
+ * link from an email on a new device).
+ */
+export async function rememberSpotAction(token: unknown): Promise<void> {
+  const parsed = tokenSchema.safeParse(token);
+  if (!parsed.success) return;
+  const reg = await getRegistration(getPool(), parsed.data);
+  if (!reg || reg.status === "cancelled") return;
+  const jar = await cookies();
+  const current = jar.get(MY_SPOTS_COOKIE)?.value;
+  const next = addMySpot(current, reg.eventId, parsed.data);
+  if (next !== current) jar.set(MY_SPOTS_COOKIE, next, mySpotsCookieOptions);
 }

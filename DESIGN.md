@@ -11,13 +11,19 @@ The design source of truth. Read this before building or changing any screen. If
 
 ## The one memorable thing: the seat map
 
-Capacity is drawn as a small hall of seats, not as a progress bar. Taken seats are filled, free seats are outlined, and the people waiting are shown as a numbered line outside the hall. The numbering on the waitlist is real information (it *is* a queue), so it is the only numbered list in the app.
+Capacity is drawn as a room of seats, not as a progress bar. Each seat is a small seat glyph (backrest and cushion): taken seats are filled seat blue, free seats are outlined. Below a dashed line, the people waiting are a numbered row of amber circles. The numbering is real information (it *is* a queue), so the waitlist is the only numbered list in the app.
 
-- Up to 120 seats: one dot per seat, in rows of 10 (rows of 8 on narrow screens is not needed; dots shrink).
-- Over 120 seats: a single bar split into taken and free, with the numbers next to it. Hundreds of dots stop being readable.
-- The map is always paired with the number in words ("3 seats left"), because a picture is not accessible on its own. The map itself is `aria-hidden`.
+- Up to 40 seats: large glyphs (32–36px), rows of up to 10. Up to 120: small glyphs (20–24px). Over 120: a bar, with the numbers next to it.
+- A legend under the map spells out the counts in text (Taken 3, Free 0, Waiting 2). The map itself is `aria-hidden`; the legend and the sentence above it carry the meaning.
+- In lists (home page) the compact form is a thin bar: seat blue while seats are free, amber when full. A full event must never look like a "complete" progress bar.
 
-Everything else stays quiet so the map and the main number carry the page.
+## Supporting elements
+
+- **Calendar tile** (`DateTile`): month on a seat-blue band, day large, weekday under it ("Thg 12 / 20 / CN", "Dec / 20 / Sun"). Used wherever an event is named, so dates can be scanned at a glance. Decorative; the full date is always in a `<time>` element next to it.
+- **The ticket** (private page): the event on top, a dashed tear line with notches, then where you stand (a big check for a seat, a big amber `#2` for the waitlist), then the actions. It is the attendee's proof of their spot, so it should look like one.
+- **Person avatars**: initials in a soft circle (seat blue for attendees). Waitlist rows use the numbered amber circle instead.
+
+Everything else stays quiet so these carry the page.
 
 ## Color
 
@@ -29,7 +35,8 @@ Tokens live in `src/app/globals.css` as shadcn CSS variables. Use the token, nev
 | `--background` (canvas) | `#F4F6FA` | Page background |
 | `--card` (paper) | `#FFFFFF` | Surfaces that hold a form or a list |
 | `--primary` (seat blue) | `#2F54EB` | Taken seats, primary buttons, focus ring |
-| `--seat-free` | `#CBD3E1` | Outline of a free seat, empty bar |
+| `--primary-soft` | `#E8EDFD` | Avatars, "seats left" badge |
+| `--seat-free` | `#CBD3E1` | Outline of a free seat |
 | `--queue` / `--queue-soft` | `#9A5B00` / `#FCF1DC` | Waitlist: text and its background |
 | `--success` | `#1F7A52` | "You have a seat" |
 | `--destructive` | `#C8372D` | Cancel actions, errors |
@@ -60,24 +67,31 @@ Rules:
 ## Layout
 
 - Left-aligned. One column on phones.
-- Event page from 768px: two columns. Left (wider): title, date, seat map, attendee list and waitlist. Right (360px, sticky): the sign-up card. The action stays visible while people scroll the lists.
+- **Home:** event cards, two columns from 768px. Each card: calendar tile, title, time, then availability badge, "taken/total" and the bar.
+- **Event page** from 768px: header (calendar tile, title, full date) across the top, then two columns. Left (wider): the seat card (status sentence, seat map, legend) and the people card (going, waitlist). Right (360px, sticky): the sign-up card, or "your spot" if this device already signed up. On phones the order is header, seat card, sign-up card, people card: the action comes before the lists.
+- **Private page:** one ticket, `max-w-xl`.
 - Forms (create event): one column, `max-w-xl` (576px).
 - Spacing scale: 4, 8, 12, 16, 24, 32, 48 px (Tailwind 1, 2, 3, 4, 6, 8, 12).
-- Radius: 12px for cards, 8px for inputs and buttons, full for seat dots and badges. Hierarchy by radius, not one radius on everything.
+- Radius: 12px for cards and the calendar tile, 8px for inputs and buttons, full for badges, avatars and waitlist circles.
 
 ```
 phone                      desktop (≥768px)
-┌──────────────────┐       ┌───────────────────────────┬────────────┐
-│ ← All events     │       │ ← All events              │            │
-│ Title            │       │ Title                     │ ┌────────┐ │
-│ Sat 20 Dec, 19:00│       │ Sat 20 Dec, 19:00         │ │ Sign up│ │
-│ 3 seats left     │       │ 3 seats left of 20        │ │ name   │ │
-│ ●●●●●●●○○○       │       │ ●●●●●●●●●● ●●●●●●●○○○      │ │ email  │ │
-│ ┌──────────────┐ │       │                           │ │ [Take  │ │
-│ │ Sign up form │ │       │ Attendees     Waitlist    │ │  seat] │ │
-│ └──────────────┘ │       │ …             1 …         │ └────────┘ │
-│ Attendees        │       │               2 …         │  (sticky)  │
-│ Waitlist         │       └───────────────────────────┴────────────┘
+┌──────────────────┐       ┌──────────────────────────────────────────────┐
+│ ← All events     │       │ ← All events                                 │
+│ ┌──┐ Title       │       │ ┌──┐ Title                                   │
+│ │20│ Sun 20 Dec  │       │ │20│ Sun 20 Dec 2026, 19:00 (GMT+7)          │
+│ └──┘             │       │ └──┘                                         │
+│ ┌──────────────┐ │       │ ┌────────────────────────────┐ ┌──────────┐ │
+│ │ 3 seats free │ │       │ │ 3 seats free               │ │ Sign up  │ │
+│ │ ▣▣▣▢▢▢       │ │       │ │ ▣▣▣▣▣▣▣▢▢▢                 │ │ name     │ │
+│ │ legend       │ │       │ │ - - - - - - - - - - - -    │ │ email    │ │
+│ └──────────────┘ │       │ │ ①②                          │ │ [Take a  │ │
+│ ┌──────────────┐ │       │ │ legend                     │ │  seat]   │ │
+│ │ Sign up      │ │       │ └────────────────────────────┘ └──────────┘ │
+│ └──────────────┘ │       │ ┌────────────────────────────┐   (sticky)   │
+│ ┌──────────────┐ │       │ │ Going        Waitlist      │              │
+│ │ Going / Wait │ │       │ └────────────────────────────┘              │
+│ └──────────────┘ │       └──────────────────────────────────────────────┘
 └──────────────────┘
 ```
 
@@ -115,6 +129,7 @@ Status badges, always icon + words, never color alone:
 | Pending submit | Button disabled with its verb in progress ("Saving your seat…") |
 | Success | The page itself changes (redirect to the private page, or status flips) plus a short toast |
 | Event started | Form replaced by a plain note; nothing clickable that would fail |
+| Already signed up (this device) | Sign-up card replaced by "You have a seat" / "You are #2 on the waitlist" with a button to the private page. Never offer the form to someone already in. |
 
 ## Languages
 
@@ -140,7 +155,7 @@ The interface ships in English and Vietnamese (`messages/en.json`, `messages/vi.
 ## Accessibility floor
 
 - Every input has a visible label. Its hint or error is linked with `aria-describedby` (set by hand: the installed shadcn `Field` does not do it).
-- Visible focus ring (2px seat blue) on everything interactive. shadcn's faint default ring is overridden in `globals.css` for buttons, inputs and links. Keyboard works for every flow, including the cancel dialog.
+- Visible focus ring (2px seat blue) on everything interactive. shadcn's faint default ring is overridden in `globals.css` for buttons and links. Inputs have no outline or ring: focus shows as the border turning seat blue. Keyboard works for every flow, including the cancel dialog.
 - Touch targets at least 44px high on phones.
 - Respect `prefers-reduced-motion`: the only motion is the dialog and toast, and both are disabled when reduced motion is set.
 - Status is never color alone (icon + text).

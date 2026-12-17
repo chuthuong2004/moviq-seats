@@ -24,6 +24,7 @@
   --ring: #2f54eb;
   --radius: 0.5rem;
 
+  --primary-soft: #e8edfd;
   --seat-free: #cbd3e1;
   --queue: #9a5b00;
   --queue-soft: #fcf1dc;
@@ -54,6 +55,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-primary-soft: var(--primary-soft);
   --color-seat-free: var(--seat-free);
   --color-queue: var(--queue);
   --color-queue-soft: var(--queue-soft);
@@ -97,15 +99,22 @@
   }
 }
 
-/* shadcn controls replace the outline with a faint ring (and a red 20% ring on destructive
-   buttons). DESIGN.md asks for one clear 2px seat-blue ring on everything interactive. */
+/* shadcn buttons replace the outline with a faint ring (a red 20% ring on destructive ones).
+   Buttons and links get one clear 2px seat-blue outline. Inputs keep shadcn's own focus style
+   (blue border and soft ring) without the extra outline. */
 @layer utilities {
   [data-slot="button"]:focus-visible,
-  [data-slot="input"]:focus-visible,
   a:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+/* Inputs: no outline and no ring on focus; the border turning seat blue (shadcn's
+   focus-visible:border-ring) is the focus indicator. Unlayered so it beats the ring utilities. */
+[data-slot="input"]:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

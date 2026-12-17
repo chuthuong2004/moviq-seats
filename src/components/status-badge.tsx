@@ -43,11 +43,7 @@ export function AvailabilityBadge({
   const t = useTranslations("common");
   const left = Math.max(capacity - confirmed, 0);
   if (left > 0) {
-    return (
-      <Badge variant="outline" className="h-6 border-primary/40 px-2.5 text-primary">
-        {t("seatsLeft", { count: left })}
-      </Badge>
-    );
+    return <Badge className="h-6 bg-primary-soft px-2.5 text-primary">{t("seatsLeft", { count: left })}</Badge>;
   }
   return (
     <Badge className="h-6 bg-queue-soft px-2.5 text-queue">

@@ -1,4 +1,3 @@
-import { Card } from "@/components/ui/card";
 import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -10,17 +9,20 @@ export default function Loading() {
         <Skeleton className="h-10 w-72" />
         <Skeleton className="h-5 w-96 max-w-full" />
       </div>
-      <Card className="gap-0 p-0">
-        {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="flex items-center justify-between gap-6 border-b p-5 last:border-0">
-            <div className="space-y-2">
-              <Skeleton className="h-6 w-56" />
-              <Skeleton className="h-4 w-44" />
+      <ul className="grid gap-4 md:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className="space-y-5 rounded-xl border bg-card p-5">
+            <div className="flex gap-4">
+              <Skeleton className="h-[88px] w-16 rounded-xl" />
+              <div className="flex-1 space-y-2 pt-1">
+                <Skeleton className="h-5 w-3/4" />
+                <Skeleton className="h-4 w-28" />
+              </div>
             </div>
-            <Skeleton className="h-6 w-28" />
-          </div>
+            <Skeleton className="h-1.5 w-full" />
+          </li>
         ))}
-      </Card>
+      </ul>
     </main>
   );
 }

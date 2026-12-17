@@ -55,6 +55,7 @@ Each one has an automated test unless marked (manual).
 - **AC12** The app starts with one command, with demo data. (manual, `docker compose up`)
 - **AC13** Every screen, validation message and email exists in English and Vietnamese; the two message files have the same keys. (test + manual)
 - **AC14** A person promoted from the waitlist gets the email in the language they signed up in. (test for the stored language; email checked by hand in Mailpit)
+- **AC15** Someone who signed up, or opened their private link, on this device sees their seat or waitlist position on the event page instead of the sign-up form. (test for the cookie format + manual)
 
 ## Non-functional
 

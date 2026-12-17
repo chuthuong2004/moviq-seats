@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeftIcon, CalendarIcon, LockIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ClockIcon, LockIcon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
+import { DateTile } from "@/components/date-tile";
 import { FlashToast } from "@/components/flash-toast";
-import { SeatMap } from "@/components/seat-map";
+import { PersonAvatar } from "@/components/person-avatar";
+import { SeatLegend, SeatMap } from "@/components/seat-map";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Locale } from "@/i18n/config";
 import { getPool } from "@/lib/db";
 import { formatEventTime } from "@/lib/format";
-import { getEvent } from "@/lib/seats";
+import { MY_SPOTS_COOKIE, parseMySpots } from "@/lib/my-spots";
+import { getEvent, getRegistration } from "@/lib/seats";
 import { SignUpForm } from "./sign-up-form";
 
 type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ created?: string }> };
@@ -21,6 +26,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (event) return { title: event.title };
   const t = await getTranslations("meta");
   return { title: t("eventNotFound") };
+}
+
+/** The visitor's own active spot for this event, if they signed up on this device. */
+async function mySpot(eventId: string) {
+  const token = parseMySpots((await cookies()).get(MY_SPOTS_COOKIE)?.value).get(eventId);
+  if (!token) return null;
+  const reg = await getRegistration(getPool(), token);
+  if (!reg || reg.eventId !== eventId || reg.status === "cancelled") return null;
+  return { token, reg };
 }
 
 export default async function EventPage({ params, searchParams }: Props) {
@@ -35,6 +49,7 @@ export default async function EventPage({ params, searchParams }: Props) {
     getLocale() as Promise<Locale>,
   ]);
   if (!event) notFound();
+  const mine = await mySpot(event.id);
 
   const seatsLeft = Math.max(event.capacity - event.confirmedCount, 0);
   const full = seatsLeft === 0;
@@ -50,88 +65,100 @@ export default async function EventPage({ params, searchParams }: Props) {
         {tc("allEvents")}
       </Link>
 
-      <div className="grid gap-8 md:grid-cols-[1fr_360px] md:items-start">
-        <div className="min-w-0 space-y-8">
-          <header className="space-y-3">
-            <h1 className="text-4xl text-balance">{event.title}</h1>
-            <p className="flex items-center gap-2 text-muted-foreground">
-              <CalendarIcon className="size-4 shrink-0" />
-              <time dateTime={event.startsAt.toISOString()}>{formatEventTime(event.startsAt, locale)}</time>
-            </p>
-          </header>
+      <header className="flex items-start gap-5">
+        <DateTile date={event.startsAt} locale={locale} size="lg" />
+        <div className="min-w-0 space-y-2 pt-1">
+          <h1 className="text-3xl text-balance sm:text-4xl">{event.title}</h1>
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <ClockIcon className="size-4 shrink-0" />
+            <time dateTime={event.startsAt.toISOString()}>{formatEventTime(event.startsAt, locale)}</time>
+          </p>
+        </div>
+      </header>
 
-          <section aria-labelledby="seats-heading" className="space-y-4">
-            <h2 id="seats-heading" className="sr-only">
-              {t("seats")}
-            </h2>
-            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span
-                className={
-                  full
-                    ? "text-5xl font-bold tracking-tight text-queue"
-                    : "text-5xl font-bold tracking-tight text-primary"
-                }
-              >
-                <span className="tabular-nums">{full ? t("full") : seatsLeft}</span>
-              </span>
-              <span className="text-lg text-muted-foreground">
-                {full
-                  ? event.waitlistCount
-                    ? t("allTakenWaiting", { capacity: event.capacity, waiting: event.waitlistCount })
-                    : t("allTaken", { capacity: event.capacity })
-                  : t("leftOf", { count: seatsLeft, capacity: event.capacity })}
-              </span>
-            </p>
-            <SeatMap capacity={event.capacity} taken={event.confirmedCount} waiting={event.waitlistCount} />
-          </section>
+      <div className="grid gap-6 md:grid-cols-[1fr_360px] md:items-start">
+        {/* On phones the sign-up card comes right after the seat map (order-2), before the lists. */}
+        <div className="contents md:block md:min-w-0 md:space-y-6">
+          <Card className="order-1">
+            <CardContent className="space-y-6">
+              <section aria-labelledby="seats-heading" className="space-y-1">
+                <h2 id="seats-heading" className="sr-only">
+                  {t("seats")}
+                </h2>
+                <p className="flex flex-wrap items-baseline gap-x-2.5">
+                  {full ? (
+                    <span className="text-4xl font-bold tracking-tight text-queue">{t("full")}</span>
+                  ) : (
+                    <>
+                      <span className="text-4xl font-bold tracking-tight text-primary tabular-nums">{seatsLeft}</span>
+                      <span className="text-lg font-medium">{t("freeSeats", { count: seatsLeft })}</span>
+                    </>
+                  )}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t("takenOf", { taken: event.confirmedCount, capacity: event.capacity })},{" "}
+                  {t("waitingCount", { count: event.waitlistCount })}
+                </p>
+              </section>
+              <SeatMap capacity={event.capacity} taken={event.confirmedCount} waiting={event.waitlistCount} />
+              <SeatLegend
+                labels={{ taken: t("legendTaken"), free: t("legendFree"), waiting: t("legendWaiting") }}
+                taken={event.confirmedCount}
+                free={seatsLeft}
+                waiting={event.waitlistCount}
+              />
+            </CardContent>
+          </Card>
 
-          <div className="grid gap-8 sm:grid-cols-2">
-            <section aria-labelledby="attendees-heading" className="space-y-3">
-              <h2 id="attendees-heading" className="text-xl">
-                {t("going")}{" "}
-                <span className="text-base font-normal text-muted-foreground tabular-nums">
-                  {event.attendees.length}
-                </span>
-              </h2>
-              {event.attendees.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("nobodyGoing")}</p>
-              ) : (
-                <ul className="space-y-2">
-                  {event.attendees.map((a, i) => (
-                    <li key={i} className="flex items-center gap-3 text-sm">
-                      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-primary" />
-                      {a.name}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            <section aria-labelledby="waitlist-heading" className="space-y-3">
-              <h2 id="waitlist-heading" className="text-xl">
-                {t("waitlist")}{" "}
-                <span className="text-base font-normal text-muted-foreground tabular-nums">
-                  {event.waitlist.length}
-                </span>
-              </h2>
-              {event.waitlist.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{full ? t("nobodyWaitingFull") : t("nobodyWaiting")}</p>
-              ) : (
-                <ol className="space-y-2">
-                  {event.waitlist.map((w) => (
-                    <li key={w.position} className="flex items-center gap-3 text-sm">
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-queue-soft text-xs font-semibold text-queue tabular-nums">
-                        {w.position}
-                      </span>
-                      {w.name}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          </div>
+          <Card className="order-3">
+            <CardContent className="grid gap-8 sm:grid-cols-2">
+              <section aria-labelledby="attendees-heading" className="space-y-3">
+                <h2 id="attendees-heading" className="text-lg">
+                  {t("going")}{" "}
+                  <span className="text-base font-normal text-muted-foreground tabular-nums">
+                    {event.attendees.length}
+                  </span>
+                </h2>
+                {event.attendees.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("nobodyGoing")}</p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {event.attendees.map((a, i) => (
+                      <li key={i} className="flex items-center gap-3 text-sm">
+                        <PersonAvatar name={a.name} />
+                        <span className="truncate">{a.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <section aria-labelledby="waitlist-heading" className="space-y-3">
+                <h2 id="waitlist-heading" className="text-lg">
+                  {t("waitlist")}{" "}
+                  <span className="text-base font-normal text-muted-foreground tabular-nums">
+                    {event.waitlist.length}
+                  </span>
+                </h2>
+                {event.waitlist.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{full ? t("nobodyWaitingFull") : t("nobodyWaiting")}</p>
+                ) : (
+                  <ol className="space-y-2.5">
+                    {event.waitlist.map((w) => (
+                      <li key={w.position} className="flex items-center gap-3 text-sm">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-queue-soft text-xs font-semibold text-queue ring-1 ring-queue/25 tabular-nums">
+                          {w.position}
+                        </span>
+                        <span className="truncate">{w.name}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </CardContent>
+          </Card>
         </div>
 
-        <aside className="md:sticky md:top-6">
+        <aside className="order-2 md:sticky md:top-6 md:order-none">
           {event.started ? (
             <Card>
               <CardHeader>
@@ -141,6 +168,43 @@ export default async function EventPage({ params, searchParams }: Props) {
                 </CardTitle>
                 <CardDescription>{t("closedBody")}</CardDescription>
               </CardHeader>
+            </Card>
+          ) : mine ? (
+            <Card className={mine.reg.status === "confirmed" ? "border-success/30" : "border-queue/30"}>
+              <CardHeader className="space-y-2">
+                <span
+                  aria-hidden="true"
+                  className={
+                    mine.reg.status === "confirmed"
+                      ? "flex size-10 items-center justify-center rounded-full bg-success-soft text-success"
+                      : "flex size-10 items-center justify-center rounded-full bg-queue-soft text-queue"
+                  }
+                >
+                  {mine.reg.status === "confirmed" ? (
+                    <CheckIcon className="size-5" />
+                  ) : (
+                    <ClockIcon className="size-5" />
+                  )}
+                </span>
+                <CardTitle className="text-xl font-bold tracking-tight">
+                  {mine.reg.status === "confirmed"
+                    ? t("mineConfirmedTitle")
+                    : t("mineWaitlistedTitle", { position: mine.reg.position ?? 0 })}
+                </CardTitle>
+                <CardDescription>
+                  {mine.reg.status === "confirmed"
+                    ? t("mineConfirmedBody", { name: mine.reg.name })
+                    : t("mineWaitlistedBody", { name: mine.reg.name })}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button asChild size="lg" variant="outline" className="h-11 w-full">
+                  <Link href={`/r/${mine.token}`}>
+                    {t("mineLink")}
+                    <ArrowRightIcon data-icon="inline-end" />
+                  </Link>
+                </Button>
+              </CardContent>
             </Card>
           ) : (
             <Card>

@@ -53,6 +53,8 @@ Real moments in this project where AI output was wrong or risky, and what caught
 | Migration retry loop reusing one `pg.Client` | A client that failed to connect cannot reconnect, so retries could never succeed | The review agent | New client per attempt |
 | Request config for next-intl that always read the cookie | Promotion emails went out in the *canceller's* language: the explicit locale from the mailer was ignored. Unit tests passed because they checked the stored language, not the email | Reading the email in Mailpit during the Docker run | Honour the explicit locale; logic moved to a pure `resolveLocale` with tests |
 | `SMTP_URL=smtp://localhost:1025` in the example env | Node resolved `localhost` to `::1`; Mailpit listens on IPv4; every email failed (logged, so nothing visible in the UI) | Seeing an empty Mailpit and reading the app log | `127.0.0.1` with a comment |
+| An event page that only knew the event, not the visitor | Someone already on the waitlist was offered "Join the waitlist" again, and a second try only produced "already signed up" | Using the app as an attendee | Private links remembered on the device (httpOnly cookie); the page shows "You are #2 on the waitlist" instead (ADR 002 update) |
+| Vietnamese weekday from `Intl` with `weekday: "short"` | Node printed "Th 2", Chrome "Thứ 2", so server and browser disagreed and the test passed on one only | Comparing the screenshot with the test | Weekday read in English and mapped to the calendar form (T2…CN); exact-value test |
 
 ## What the review agents found on the near-final code
 
