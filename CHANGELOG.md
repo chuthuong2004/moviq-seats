@@ -5,6 +5,7 @@ What changed for people using or running Seats, and why. Newest first. Format: [
 ## Unreleased
 
 ### Added
+- **Production at https://seats.tangokit.cloud with CI/CD.** Every push to `main` runs the checks, builds the image into GHCR and deploys it to the VPS over an SSH key restricted to one deploy script, with healthcheck-based rollback and a smoke test (ADR 005, `docs/deployment.md`).
 - **Architecture document** (`docs/architecture.md`): context and container diagrams, data model and invariants, registration state machine, sequence diagrams for the critical flows, concurrency model, trade-offs, risk register, service-level targets and an evolution plan.
 - **"Your spot" on the event page.** After signing up, or opening your private link, on a device, the event page shows "You have a seat" or "You are #2 on the waitlist" with a link to your private page, instead of offering the form again. Uses an httpOnly cookie (ADR 002 update, AC15).
 - **New event visuals:** a calendar tile for every event, a seat map drawn as seats with a legend and a numbered waiting line, attendee avatars, and the private page as a ticket. On phones the sign-up card comes right after the seat map.

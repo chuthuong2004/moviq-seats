@@ -4,7 +4,7 @@
 >
 > **Status:** describes the system as built (v1). Section 15 covers how it is expected to grow.
 >
-> **Related:** [spec](spec.md) · [ADR 001 lock the event row](decisions/001-lock-the-event-row.md) · [ADR 002 private links](decisions/002-private-links-instead-of-accounts.md) · [ADR 003 email after commit](decisions/003-email-after-commit.md) · [ADR 004 two languages](decisions/004-two-languages-without-locale-urls.md) · [DESIGN.md](../DESIGN.md) · [AI workflow](ai-workflow.md)
+> **Related:** [spec](spec.md) · [deployment](deployment.md) · [ADR 001 lock the event row](decisions/001-lock-the-event-row.md) · [ADR 002 private links](decisions/002-private-links-instead-of-accounts.md) · [ADR 003 email after commit](decisions/003-email-after-commit.md) · [ADR 004 two languages](decisions/004-two-languages-without-locale-urls.md) · [DESIGN.md](../DESIGN.md) · [AI workflow](ai-workflow.md)
 
 ## Contents
 
@@ -143,6 +143,7 @@ flowchart LR
   a2 -.-> smtp
 ```
 
+- **Production:** https://seats.tangokit.cloud. One VPS shared with other apps; its Traefik terminates TLS and routes by host name to `seats-app` on the `edge` network; Postgres sits on the stack's private network. GitHub Actions builds the image, pushes it to GHCR and deploys over a forced-command SSH key with healthcheck-based rollback ([deployment](deployment.md), [ADR 005](decisions/005-deploy-to-a-vps-with-github-actions.md)).
 - **Local / review:** `docker compose up --build` runs `app`, `db` (Postgres 17, also creates `seats_test`) and `mail` (Mailpit). All ports bind to `127.0.0.1`.
 - **Image:** multi-stage Dockerfile, Next.js standalone output, runs as the non-root `node` user. Startup is `node scripts/migrate.mjs [--seed] && node server.js`: the schema is idempotent, so every start is also a migration.
 - **Health:** `GET /api/health` runs `SELECT 1`; 200 or 503. The Compose healthcheck and any uptime monitor use it.

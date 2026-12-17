@@ -4,7 +4,9 @@ Event sign-ups with a fair waitlist. Organizers create an event with a fixed num
 
 ![Event page: seat map with taken seats and the waiting line, attendees, waitlist and the sign-up card](docs/screenshots/event.png)
 
-> **Reviewing the take-home?** Run it with `docker compose up --build` ([Quick start](#quick-start)), then read [Take-home notes](#take-home-notes) for assumptions, trade-offs, time spent and AI usage. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
+**Live:** https://seats.tangokit.cloud (demo data; deployed from `main` by CI/CD, see [docs/deployment.md](docs/deployment.md)).
+
+> **Reviewing the take-home?** Try the [live site](https://seats.tangokit.cloud), or run it locally with `docker compose up --build` ([Quick start](#quick-start)), then read [Take-home notes](#take-home-notes) for assumptions, trade-offs, time spent and AI usage. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
 
 ## Contents
 
@@ -56,7 +58,7 @@ Event sign-ups with a fair waitlist. Organizers create an event with a fixed num
 | i18n | next-intl | Server Components, Server Actions and emails, ICU plurals ([ADR 004](docs/decisions/004-two-languages-without-locale-urls.md)) |
 | Email | nodemailer; Mailpit locally | Sent after the commit and the response ([ADR 003](docs/decisions/003-email-after-commit.md)) |
 | Tests | Vitest against a real Postgres | The bugs that matter only appear with real transactions |
-| Delivery | Docker Compose, multi-stage image, GitHub Actions | One command to run; CI runs the same checks as `npm run check` |
+| Delivery | Docker Compose, multi-stage image, GitHub Actions → GHCR → VPS behind Traefik | One command to run locally; every push to `main` is checked, built and deployed ([ADR 005](docs/decisions/005-deploy-to-a-vps-with-github-actions.md)) |
 
 ## Architecture
 
@@ -173,6 +175,8 @@ db/schema.sql             idempotent schema
 scripts/migrate.mjs       migrations and demo seed
 tests/                    Vitest suites against Postgres
 docs/                     architecture, spec, ADRs, AI workflow, screenshots
+deploy/                   production compose file and the server-side deploy script
+.github/workflows/        CI/CD: checks, image, deploy
 .claude/                  agent harness: skills, review agents, hooks
 ```
 
@@ -198,12 +202,16 @@ Other suites cover input validation (including one-line names that cannot inject
 
 ## Deployment and operations
 
-- **Image:** `docker build -t seats .` produces a multi-stage image with the Next.js standalone server, running as the non-root `node` user. On start it applies the schema (idempotent), then starts the server.
-- **Database:** PostgreSQL 13 or later. Back it up like any Postgres; there is no other state.
-- **Behind a proxy:** run behind a reverse proxy or load balancer that terminates TLS and appends to `X-Forwarded-For`; set `TRUSTED_PROXY_HOPS` to the number of proxies. Without one, the rate limit can be dodged with a forged header.
-- **Health:** `GET /api/health` returns 200 when the database answers, 503 otherwise. The Compose healthcheck uses it.
+Production runs at **https://seats.tangokit.cloud** on a VPS shared with other apps, behind its existing Traefik (TLS from Let's Encrypt). The full runbook is in [docs/deployment.md](docs/deployment.md).
+
+- **CI/CD** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): every push and pull request runs lint, typecheck, the tests against Postgres and the build, and builds the Docker image. On `main` the image is pushed to GHCR tagged with the commit SHA, then deployed. A failing check deploys nothing.
+- **Deploy:** CI connects with an SSH key that the server restricts to one script, [deploy/remote-deploy.sh](deploy/remote-deploy.sh). It pulls the image, runs `docker compose up --wait` and, if the healthcheck fails, rolls back to the previous version. A smoke test hits the live site at the end of every run.
+- **Image:** multi-stage Dockerfile, Next.js standalone server, non-root `node` user. On start it applies the schema (idempotent), then starts the server.
+- **Database:** PostgreSQL 17 in the same stack, on a private network, with a named volume. Backup and restore commands are in the runbook.
+- **Behind a proxy:** set `TRUSTED_PROXY_HOPS` to the number of proxies that append to `X-Forwarded-For` (1 for the Traefik setup). Without a proxy, the rate limit can be dodged with a forged header.
+- **Health:** `GET /api/health` returns 200 when the database answers, 503 otherwise. Compose, Traefik and the CI smoke test use it.
 - **Scaling:** the app is stateless and can run several instances; rate limits live in Postgres. A single event's sign-ups are serialized by its row lock, with a 5-second `lock_timeout` so a very busy event cannot exhaust the connection pool (10 per instance).
-- **Logs:** to stdout. Private-link tokens, email bodies and recipient addresses are never logged.
+- **Limits and logs:** 512 MB and 1 CPU for the app, 512 MB for Postgres, so this stack cannot starve its neighbours. Logs go to stdout with rotation. Private-link tokens, email bodies and recipient addresses are never logged.
 
 ## Security
 

@@ -10,6 +10,7 @@ Read this file first. It says where things are, which rules are not negotiable, 
 | --- | --- |
 | Anything | `docs/spec.md` (requirements, assumptions, acceptance criteria) |
 | How the pieces fit, invariants, flows | `docs/architecture.md` |
+| Docker, CI/CD, the production server | `docs/deployment.md`, `docs/decisions/005-deploy-to-a-vps-with-github-actions.md` |
 | Seats, sign-up, cancel, waitlist | `docs/decisions/001-lock-the-event-row.md`, then `src/lib/seats.ts` |
 | Private links, anything with a token | `docs/decisions/002-private-links-instead-of-accounts.md` |
 | Email | `docs/decisions/003-email-after-commit.md` |
