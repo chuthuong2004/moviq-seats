@@ -39,7 +39,7 @@ flowchart LR
 | --- | --- |
 | `/opt/moviq-seats/docker-compose.yml` | Written by each deploy from [deploy/docker-compose.prod.yml](../deploy/docker-compose.prod.yml) |
 | `/opt/moviq-seats/.env` | `POSTGRES_PASSWORD` (generated on the server), `IMAGE_TAG` (set by deploys), optional `SMTP_URL`, `MAIL_FROM`, `SEED`. Mode 600, never committed |
-| `/opt/moviq-seats/remote-deploy.sh` | Copy of [deploy/remote-deploy.sh](../deploy/remote-deploy.sh), the only thing the CI key may run |
+| `/opt/moviq-seats/remote-deploy.sh` | Copy of [deploy/remote-deploy.sh](../deploy/remote-deploy.sh), the only thing the CI key may run. Installed by hand (`install -m 700`), on purpose: the CI key cannot change its own permissions |
 | Docker volume `moviq-seats_pgdata` | The database |
 
 The database is not published on any port and is not on the `edge` network; only the app container is.

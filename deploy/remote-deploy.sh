@@ -26,7 +26,9 @@ if [[ "${cmd:-}" != "deploy" || ! "${sha:-}" =~ ^[0-9a-f]{40}$ || -n "${extra:-}
 fi
 
 IFS= read -r token || true
-if [[ ! "$token" =~ ^[A-Za-z0-9_]+$ ]]; then
+# GitHub token formats change (ghs_…, JWT-like with dots and dashes); the token only ever goes to
+# stdin of `docker login`, so a permissive charset with a length cap is enough.
+if [[ ! "$token" =~ ^[A-Za-z0-9._-]{20,4096}$ ]]; then
   log "missing or malformed registry token on stdin"
   exit 65
 fi
