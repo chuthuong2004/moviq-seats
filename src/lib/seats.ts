@@ -10,6 +10,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import type { Locale } from "@/i18n/config";
 import { withTransaction } from "./db";
 
 export type RegistrationStatus = "confirmed" | "waitlisted" | "cancelled";
@@ -30,7 +31,7 @@ export type EventDetails = EventSummary & {
   waitlist: { name: string; position: number }[];
 };
 
-export type Person = { id: string; name: string; email: string };
+export type Person = { id: string; name: string; email: string; locale: Locale };
 
 export type SignUpResult =
   | { ok: true; status: "confirmed" | "waitlisted"; position: number | null; token: string }
@@ -126,8 +127,17 @@ export async function getEvent(pool: Pool, eventId: string, now = new Date()): P
   const waitlist = people.rows
     .filter((p) => p.status === "waitlisted")
     .map((p, i) => ({ name: p.name, position: i + 1 }));
+  // Counts come from the same query as the lists, so a promotion that commits between the two
+  // queries cannot show "5 going" next to four names. Title and capacity never change.
   const summary = toSummary(rows[0]);
-  return { ...summary, started: summary.startsAt <= now, attendees, waitlist };
+  return {
+    ...summary,
+    confirmedCount: attendees.length,
+    waitlistCount: waitlist.length,
+    started: summary.startsAt <= now,
+    attendees,
+    waitlist,
+  };
 }
 
 async function lockEvent(client: PoolClient, eventId: string) {
@@ -138,7 +148,7 @@ async function lockEvent(client: PoolClient, eventId: string) {
   return rows[0] ?? null;
 }
 
-async function waitlistPosition(client: PoolClient | Pool, eventId: string, registrationId: string) {
+async function waitlistPosition(client: PoolClient, eventId: string, registrationId: string) {
   const { rows } = await client.query<{ position: string }>(
     `SELECT count(*) AS position FROM registrations
       WHERE event_id = $1 AND status = 'waitlisted' AND id <= $2`,
@@ -161,7 +171,7 @@ async function fillFreeSeats(client: PoolClient, eventId: string, capacity: numb
          LIMIT GREATEST($2::int - (SELECT count(*) FROM registrations
                                      WHERE event_id = $1 AND status = 'confirmed')::int, 0)
       )
-      RETURNING id::text, name, email`,
+      RETURNING id::text, name, email, locale`,
     [eventId, capacity],
   );
   return rows;
@@ -169,7 +179,7 @@ async function fillFreeSeats(client: PoolClient, eventId: string, capacity: numb
 
 export async function signUp(
   pool: Pool,
-  input: { eventId: string; name: string; email: string },
+  input: { eventId: string; name: string; email: string; locale?: Locale },
   now = new Date(),
 ): Promise<SignUpResult> {
   if (!UUID.test(input.eventId)) return { ok: false, reason: "not_found" };
@@ -194,10 +204,10 @@ export async function signUp(
     const status = Number(rows[0].confirmed) < event.capacity ? "confirmed" : "waitlisted";
 
     const inserted = await client.query<{ id: string }>(
-      `INSERT INTO registrations (event_id, name, email, status, token_hash, confirmed_at)
-       VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 = 'confirmed' THEN now() END)
+      `INSERT INTO registrations (event_id, name, email, status, token_hash, locale, confirmed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $4 = 'confirmed' THEN now() END)
        RETURNING id::text`,
-      [input.eventId, input.name.trim(), email, status, hashToken(token)],
+      [input.eventId, input.name.trim(), email, status, hashToken(token), input.locale ?? "en"],
     );
     const position =
       status === "waitlisted" ? await waitlistPosition(client, input.eventId, inserted.rows[0].id) : null;
@@ -235,11 +245,7 @@ export async function cancel(pool: Pool, token: string, now = new Date()): Promi
   });
 }
 
-export async function getRegistration(
-  pool: Pool,
-  token: string,
-  now = new Date(),
-): Promise<RegistrationView | null> {
+export async function getRegistration(pool: Pool, token: string, now = new Date()): Promise<RegistrationView | null> {
   const { rows } = await pool.query<{
     id: string;
     event_id: string;
@@ -248,8 +254,15 @@ export async function getRegistration(
     name: string;
     email: string;
     status: RegistrationStatus;
+    position: string | null;
   }>(
-    `SELECT r.id::text, r.event_id, e.title, e.starts_at, r.name, r.email, r.status
+    // Status and position in one statement (one snapshot): reading the position separately
+    // could see a promotion that happened after the status was read ("waitlisted, #0").
+    `SELECT r.id::text, r.event_id, e.title, e.starts_at, r.name, r.email, r.status,
+            CASE WHEN r.status = 'waitlisted' THEN
+              (SELECT count(*) FROM registrations w
+                WHERE w.event_id = r.event_id AND w.status = 'waitlisted' AND w.id <= r.id)
+            END AS position
        FROM registrations r JOIN events e ON e.id = r.event_id
       WHERE r.token_hash = $1`,
     [hashToken(token)],
@@ -263,7 +276,7 @@ export async function getRegistration(
     name: row.name,
     email: row.email,
     status: row.status,
-    position: row.status === "waitlisted" ? await waitlistPosition(pool, row.event_id, row.id) : null,
+    position: row.position === null ? null : Number(row.position),
     started: row.starts_at <= now,
   };
 }

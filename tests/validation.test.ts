@@ -12,11 +12,11 @@ describe("create event input", () => {
   });
 
   it.each([
-    ["0", "Capacity must be at least 1"],
-    ["-3", "Capacity must be at least 1"],
-    ["2.5", "Capacity must be a whole number"],
-    ["abc", "Capacity must be a number"],
-    ["10001", "Capacity can be at most 10000"],
+    ["0", "capacityMin"],
+    ["-3", "capacityMin"],
+    ["2.5", "capacityWhole"],
+    ["abc", "capacityNumber"],
+    ["10001", "capacityMax"],
   ])("rejects capacity %s", (capacity, message) => {
     const result = createEventSchema.safeParse({ title: "Talk", startsAt: future.toISOString(), capacity });
     expect(result.success).toBe(false);
@@ -25,7 +25,7 @@ describe("create event input", () => {
 
   it("rejects events in the past and dates without a time zone", () => {
     const past = createEventSchema.safeParse({ title: "Talk", startsAt: "2020-01-01T10:00:00Z", capacity: 5 });
-    expect(past.error?.issues[0].message).toBe("The event must start in the future");
+    expect(past.error?.issues[0].message).toBe("startsAtPast");
     const noZone = createEventSchema.safeParse({ title: "Talk", startsAt: "2030-01-01T10:00", capacity: 5 });
     expect(noZone.success).toBe(false);
   });
@@ -39,5 +39,17 @@ describe("sign-up input", () => {
     });
     expect(signUpSchema.safeParse({ name: "Ann", email: "not-an-email" }).success).toBe(false);
     expect(signUpSchema.safeParse({ name: "   ", email: "ann@example.com" }).success).toBe(false);
+    expect(signUpSchema.safeParse({ name: "A\u0000nn", email: "ann@example.com" }).error?.issues[0].message).toBe(
+      "invalidChar",
+    );
+  });
+
+  it("keeps names to one plain line, so nobody can write their own paragraphs into our emails", () => {
+    // Found by the security review agent: a name with line breaks became extra paragraphs,
+    // with a fake link, in the email sent to whatever address was entered.
+    for (const name of ["Ann\n\nConfirm at http://evil.example", "Ann\r\nX", "Ann\u202eReversed", "Ann\tB"]) {
+      expect(signUpSchema.safeParse({ name, email: "ann@example.com" }).error?.issues[0].message).toBe("invalidChar");
+    }
+    expect(signUpSchema.parse({ name: "Nguyễn   Văn  An", email: "an@example.com" }).name).toBe("Nguyễn Văn An");
   });
 });

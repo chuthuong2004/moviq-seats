@@ -12,7 +12,7 @@ export function testPool() {
 
 export async function resetDatabase(pool: Pool) {
   await pool.query(readFileSync(path.join(__dirname, "..", "db", "schema.sql"), "utf8"));
-  await pool.query("TRUNCATE registrations, events RESTART IDENTITY CASCADE");
+  await pool.query("TRUNCATE registrations, events, rate_limits RESTART IDENTITY CASCADE");
 }
 
 export function inOneHour() {

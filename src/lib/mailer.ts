@@ -2,11 +2,14 @@
  * Extra feature: email the attendee their private link, and tell people when they are
  * promoted from the waitlist. Automatic promotion is useless if the person never finds out.
  *
- * Mail is sent after the database commit and is best effort: a failure is logged and never
- * undoes a sign-up or a cancellation. With docker compose, mail goes to Mailpit
+ * Mail is sent after the database commit and is best effort (docs/decisions/003): every
+ * failure is caught and logged, never thrown, so it cannot undo a sign-up or a cancellation
+ * or stop the user from seeing their private link. With docker compose, mail goes to Mailpit
  * (http://localhost:8025). Without SMTP_URL, messages are only logged.
  */
 import nodemailer, { type Transporter } from "nodemailer";
+import { getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/config";
 import { getPool } from "./db";
 import { formatEventTime } from "./format";
 import type { Person } from "./seats";
@@ -22,6 +25,10 @@ function getTransporter(): Transporter | null {
           host: url.hostname,
           port: Number(url.port) || (url.protocol === "smtps:" ? 465 : 587),
           secure: url.protocol === "smtps:",
+          // nodemailer waits up to 2 minutes by default; fail fast instead.
+          connectionTimeout: 5_000,
+          greetingTimeout: 5_000,
+          socketTimeout: 10_000,
           auth: url.username
             ? { user: decodeURIComponent(url.username), pass: decodeURIComponent(url.password) }
             : undefined,
@@ -34,18 +41,24 @@ function getTransporter(): Transporter | null {
 const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const FROM = process.env.MAIL_FROM ?? "Seats <no-reply@seats.local>";
 
+/** Runs a mail job and swallows every error. Logs never include the body (it holds the private link). */
+async function bestEffort(label: string, job: () => Promise<void>) {
+  try {
+    await job();
+  } catch (error) {
+    // Code only: nodemailer's messages can contain the recipient's address (personal data).
+    const { code, responseCode } = error as { code?: string; responseCode?: number };
+    console.error(`[mail] ${label} failed: ${code ?? "error"}${responseCode ? ` ${responseCode}` : ""}`);
+  }
+}
+
 async function send(to: string, subject: string, text: string) {
   const t = getTransporter();
   if (!t) {
-    console.info(`[mail] to=${to} subject="${subject}" (SMTP_URL not set, not sent)`);
+    console.info(`[mail] subject="${subject}" not sent: SMTP_URL is not set`);
     return;
   }
-  try {
-    await t.sendMail({ from: FROM, to, subject, text });
-  } catch (error) {
-    // Logged without the body: it contains the private link.
-    console.error(`[mail] failed to send "${subject}" to ${to}:`, (error as Error).message);
-  }
+  await t.sendMail({ from: FROM, to, subject, text });
 }
 
 async function eventInfo(eventId: string) {
@@ -60,51 +73,56 @@ export async function sendSignUpEmail(input: {
   name: string;
   email: string;
   eventId: string;
+  locale: Locale;
   status: "confirmed" | "waitlisted";
   position: number | null;
   token: string;
 }) {
-  const event = await eventInfo(input.eventId);
-  if (!event) return;
-  const when = formatEventTime(event.starts_at);
-  const state =
-    input.status === "confirmed"
-      ? "You have a seat."
-      : `The event is full, so you are on the waitlist at position ${input.position}. If someone cancels, the first person on the waitlist gets their seat automatically, and we will email you.`;
-  await send(
-    input.email,
-    input.status === "confirmed" ? `You're in: ${event.title}` : `You're on the waitlist: ${event.title}`,
-    [
-      `Hi ${input.name},`,
-      "",
-      `${event.title}, ${when}.`,
-      state,
-      "",
-      "Your private link, to check your spot or cancel it (keep it to yourself):",
-      `${appUrl()}/r/${input.token}`,
-    ].join("\n"),
-  );
+  await bestEffort("sign-up email", async () => {
+    const event = await eventInfo(input.eventId);
+    if (!event) return;
+    const t = await getTranslations({ locale: input.locale, namespace: "email" });
+    const when = formatEventTime(event.starts_at, input.locale);
+    const confirmed = input.status === "confirmed";
+    await send(
+      input.email,
+      t(confirmed ? "confirmedSubject" : "waitlistedSubject", { title: event.title }),
+      [
+        t("hi", { name: input.name }),
+        "",
+        t("when", { title: event.title, when }),
+        confirmed ? t("confirmedBody") : t("waitlistedBody", { position: input.position ?? 0 }),
+        "",
+        t("privateLink"),
+        `${appUrl()}/r/${input.token}`,
+      ].join("\n"),
+    );
+  });
 }
 
+/** Each promoted person is emailed in the language they signed up in. */
 export async function notifyPromoted(eventId: string, promoted: Person[]) {
   if (promoted.length === 0) return;
-  const event = await eventInfo(eventId);
-  if (!event) return;
-  const when = formatEventTime(event.starts_at);
-  await Promise.all(
-    promoted.map((p) =>
-      send(
-        p.email,
-        `A seat opened up: ${event.title}`,
-        [
-          `Hi ${p.name},`,
-          "",
-          `Someone cancelled, and you moved from the waitlist to a confirmed seat for ${event.title}, ${when}.`,
-          "",
-          "If you can no longer come, please cancel with the private link from your sign-up email, so the next person gets the seat.",
-          `Event page: ${appUrl()}/events/${eventId}`,
-        ].join("\n"),
-      ),
-    ),
-  );
+  await bestEffort("promotion email", async () => {
+    const event = await eventInfo(eventId);
+    if (!event) return;
+    await Promise.all(
+      promoted.map(async (p) => {
+        const t = await getTranslations({ locale: p.locale, namespace: "email" });
+        const when = formatEventTime(event.starts_at, p.locale);
+        await send(
+          p.email,
+          t("promotedSubject", { title: event.title }),
+          [
+            t("hi", { name: p.name }),
+            "",
+            t("promotedBody", { title: event.title, when }),
+            "",
+            t("promotedCancel"),
+            t("eventPage", { url: `${appUrl()}/events/${eventId}` }),
+          ].join("\n"),
+        );
+      }),
+    );
+  });
 }

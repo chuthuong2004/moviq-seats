@@ -33,3 +33,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS registrations_one_active_per_email
 
 CREATE INDEX IF NOT EXISTS registrations_by_event_status
   ON registrations (event_id, status, id);
+
+-- Fixed-window rate limit counters (src/lib/rate-limit.ts). Kept in Postgres so the limit
+-- holds across several app instances without adding Redis.
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key           text        NOT NULL,
+  window_start  timestamptz NOT NULL,
+  hits          integer     NOT NULL,
+  PRIMARY KEY (key, window_start)
+);
+
+-- Language the attendee signed up in, so later emails (promotion) use it too.
+ALTER TABLE registrations
+  ADD COLUMN IF NOT EXISTS locale text NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'vi'));

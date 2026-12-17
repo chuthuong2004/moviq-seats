@@ -113,7 +113,52 @@ describe("cancel and automatic promotion", () => {
   });
 });
 
+describe("sign-ups and cancels racing each other", () => {
+  it("never lets a new sign-up jump the waitlist while seats are being freed", async () => {
+    const eventId = await makeEvent(pool, 3);
+    const confirmed = await Promise.all([1, 2, 3].map((n) => join(eventId, n)));
+    for (const n of [4, 5, 6]) await join(eventId, n); // waitlist #1..#3
+
+    // 3 cancels and 10 new sign-ups at the same moment.
+    await Promise.all([
+      ...confirmed.map((c) => cancel(pool, c.token)),
+      ...Array.from({ length: 10 }, (_, i) => join(eventId, 100 + i)),
+    ]);
+
+    const rows = await statuses(pool, eventId);
+    // The freed seats go to the people who were already waiting, never to a newcomer.
+    expect(rows.filter((r) => r.status === "confirmed").map((r) => r.email)).toEqual([
+      "p4@example.com",
+      "p5@example.com",
+      "p6@example.com",
+    ]);
+    const event = await getEvent(pool, eventId);
+    expect(event?.waitlist.map((w) => w.position)).toEqual(Array.from({ length: 10 }, (_, i) => i + 1));
+  });
+
+  it("answers parallel sign-ups with the same email with one seat and a clear refusal, not a crash", async () => {
+    const eventId = await makeEvent(pool, 5);
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => signUp(pool, { eventId, name: "Ann", email: "ann@example.com" })),
+    );
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok && r.reason === "already_registered")).toHaveLength(4);
+  });
+});
+
 describe("rules around sign-up and cancel", () => {
+  it("remembers the language someone signed up in, so their promotion email uses it", async () => {
+    const eventId = await makeEvent(pool, 1);
+    const first = await join(eventId, 1);
+    await signUp(pool, { eventId, name: "Lan", email: "lan@example.com", locale: "vi" });
+
+    const result = await cancel(pool, first.token);
+
+    expect(result.ok && result.promoted).toEqual([expect.objectContaining({ email: "lan@example.com", locale: "vi" })]);
+  });
+
   it("rejects a second active sign-up with the same email, ignoring case and spaces", async () => {
     const eventId = await makeEvent(pool, 5);
     await signUp(pool, { eventId, name: "Ann", email: "ann@example.com" });

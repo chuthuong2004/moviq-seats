@@ -13,15 +13,18 @@ if (!url) {
   process.exit(1);
 }
 
-const client = new pg.Client({ connectionString: url });
-
-// Postgres may still be starting when the app container starts.
+// Postgres may still be starting when the app container starts. A pg.Client that failed to
+// connect cannot be reused, so each attempt gets a new one.
+let client;
 for (let attempt = 1; ; attempt++) {
+  client = new pg.Client({ connectionString: url });
   try {
     await client.connect();
     break;
   } catch (error) {
+    await client.end().catch(() => {});
     if (attempt >= 30) throw error;
+    console.log(`waiting for the database (${error.code ?? error.message})`);
     await new Promise((r) => setTimeout(r, 1000));
   }
 }

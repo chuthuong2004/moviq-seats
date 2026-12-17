@@ -1,16 +1,27 @@
-// One display time zone for the whole app (assumption: events are local to one city).
-// Stored times are UTC (timestamptz); only the display uses this zone.
+import type { Locale } from "@/i18n/config";
+
+// One display time zone for the whole app (docs/spec.md A8). Stored times are UTC
+// (timestamptz); only the display uses this zone.
 export const APP_TIMEZONE = process.env.NEXT_PUBLIC_APP_TIMEZONE ?? "Asia/Ho_Chi_Minh";
 
-export function formatEventTime(date: Date): string {
-  return new Intl.DateTimeFormat("en-GB", {
+/**
+ * The format DESIGN.md asks for: day, date, time and zone.
+ * en: "Sun 20 Dec 2026, 19:00 (GMT+7)"   vi: "CN, 20/12/2026, 19:00 (GMT+7)"
+ */
+export function formatEventTime(date: Date, locale: Locale = "en"): string {
+  const parts = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
     timeZone: APP_TIMEZONE,
     weekday: "short",
     day: "numeric",
-    month: "short",
+    month: locale === "vi" ? "2-digit" : "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
     timeZoneName: "short",
-  }).format(date);
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  const time = `${get("hour")}:${get("minute")} (${get("timeZoneName")})`;
+  if (locale === "vi") return `${get("weekday")}, ${get("day")}/${get("month")}/${get("year")}, ${time}`;
+  return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}, ${time}`;
 }
