@@ -75,8 +75,13 @@ else
   exit 1
 fi
 
-# Keep the current image and the newest few others for a quick manual rollback.
-docker image ls "$IMAGE" --format '{{.CreatedAt}}\t{{.Tag}}' | sort -r | cut -f2 |
-  grep -vx "$sha" | tail -n +"$KEEP_IMAGES" | while read -r old; do
-    docker image rm "$IMAGE:$old" >/dev/null 2>&1 || true
-  done
+# Keep the current image and the newest few others for a quick manual rollback. Best effort:
+# with nothing to prune, grep exits 1, which must not fail a deploy that already succeeded.
+prune_old_images() {
+  docker image ls "$IMAGE" --format '{{.CreatedAt}}\t{{.Tag}}' | sort -r | cut -f2 |
+    grep -vx -e "$sha" -e latest | tail -n +"$KEEP_IMAGES" | while read -r old; do
+      docker image rm "$IMAGE:$old" >/dev/null 2>&1 || true
+    done
+}
+prune_old_images || true
+log "done"
