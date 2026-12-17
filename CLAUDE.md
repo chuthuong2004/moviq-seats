@@ -9,6 +9,7 @@ Read this file first. It says where things are, which rules are not negotiable, 
 | If you are working on | Read first |
 | --- | --- |
 | Anything | `docs/spec.md` (requirements, assumptions, acceptance criteria) |
+| How the pieces fit, invariants, flows | `docs/architecture.md` |
 | Seats, sign-up, cancel, waitlist | `docs/decisions/001-lock-the-event-row.md`, then `src/lib/seats.ts` |
 | Private links, anything with a token | `docs/decisions/002-private-links-instead-of-accounts.md` |
 | Email | `docs/decisions/003-email-after-commit.md` |
