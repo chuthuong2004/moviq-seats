@@ -18,9 +18,7 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/db ./db
 COPY --from=build /app/scripts ./scripts
-# The migrate script needs pg; the standalone output already bundles it, but not as a
-# top-level module for plain node scripts, so install it on its own.
-RUN npm install --no-save --omit=dev pg@8 && npm cache clean --force
+# scripts/migrate.mjs uses pg from the standalone node_modules (Next.js copies it there).
 USER node
 EXPOSE 3000
-CMD ["sh", "-c", "node scripts/migrate.mjs ${SEED:+--seed} && node server.js"]
+CMD ["sh", "-c", "node scripts/migrate.mjs ${SEED:+--seed} && exec node server.js"]
