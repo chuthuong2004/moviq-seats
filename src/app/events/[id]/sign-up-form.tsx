@@ -1,34 +1,73 @@
 "use client";
 
 import { useActionState } from "react";
+import { useTranslations } from "next-intl";
+import { AlertCircleIcon } from "lucide-react";
 import { signUpAction, type FormState } from "@/app/actions";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 
 export function SignUpForm({ eventId, full }: { eventId: string; full: boolean }) {
+  const t = useTranslations("signUp");
   const [state, formAction, pending] = useActionState<FormState, FormData>(signUpAction.bind(null, eventId), {});
+  const v = state.values ?? {};
+  const e = state.errors ?? {};
 
   return (
-    <form action={formAction} className="card space-y-4" noValidate>
-      <h2 className="text-lg font-semibold">{full ? "Join the waitlist" : "Sign up"}</h2>
-      {full && (
-        <p className="text-sm text-neutral-600">
-          The event is full. Join the waitlist: if someone cancels, the first person in line gets the seat automatically.
-        </p>
+    <form action={formAction} noValidate>
+      {state.message && (
+        <Alert variant="destructive" className="mb-5">
+          <AlertCircleIcon />
+          <AlertDescription>{state.message}</AlertDescription>
+        </Alert>
       )}
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Name</span>
-        <input name="name" required maxLength={80} autoComplete="name" className="input" defaultValue={state.values?.name} />
-        {state.errors?.name && <span className="block text-sm text-red-700" role="alert">{state.errors.name}</span>}
-      </label>
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Email</span>
-        <input name="email" type="email" required maxLength={254} autoComplete="email" className="input" defaultValue={state.values?.email} />
-        {state.errors?.email && <span className="block text-sm text-red-700" role="alert">{state.errors.email}</span>}
-        <span className="block text-xs text-neutral-500">Not shown on the event page. We send your private link here.</span>
-      </label>
-      {state.message && <p className="text-sm text-red-700" role="alert">{state.message}</p>}
-      <button type="submit" disabled={pending} className="btn-primary">
-        {pending ? "Saving…" : full ? "Join the waitlist" : "Sign up"}
-      </button>
+      <FieldGroup className="gap-5">
+        <Field data-invalid={!!e.name || undefined}>
+          <FieldLabel htmlFor="name">{t("name")}</FieldLabel>
+          <Input
+            id="name"
+            name="name"
+            required
+            maxLength={80}
+            autoComplete="name"
+            defaultValue={v.name}
+            aria-invalid={!!e.name || undefined}
+            aria-describedby={e.name ? "name-error" : "name-hint"}
+            className="h-11"
+          />
+          {e.name ? (
+            <FieldError id="name-error">{e.name}</FieldError>
+          ) : (
+            <FieldDescription id="name-hint">{t("nameHint")}</FieldDescription>
+          )}
+        </Field>
+        <Field data-invalid={!!e.email || undefined}>
+          <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            required
+            maxLength={254}
+            autoComplete="email"
+            inputMode="email"
+            defaultValue={v.email}
+            aria-invalid={!!e.email || undefined}
+            aria-describedby={e.email ? "email-error" : "email-hint"}
+            className="h-11"
+          />
+          {e.email ? (
+            <FieldError id="email-error">{e.email}</FieldError>
+          ) : (
+            <FieldDescription id="email-hint">{t("emailHint")}</FieldDescription>
+          )}
+        </Field>
+        <Button type="submit" size="lg" disabled={pending} className="h-11 w-full">
+          {pending ? t(full ? "joiningWaitlist" : "savingSeat") : t(full ? "joinWaitlist" : "takeSeat")}
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

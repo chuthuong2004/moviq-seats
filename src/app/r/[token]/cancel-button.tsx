@@ -1,36 +1,61 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { cancelAction, type FormState } from "@/app/actions";
+import { useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { cancelAction } from "@/app/actions";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 
-export function CancelButton({ token, label }: { token: string; label: string }) {
-  const [confirming, setConfirming] = useState(false);
-  const [state, formAction, pending] = useActionState<FormState>(() => cancelAction(token), {});
+export function CancelButton({ token, confirmed }: { token: string; confirmed: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const t = useTranslations("cancel");
+  const label = confirmed ? t("cancelSeat") : t("leaveWaitlist");
 
-  if (!confirming) {
-    return (
-      <button type="button" className="btn-secondary" onClick={() => setConfirming(true)}>
-        {label}
-      </button>
-    );
+  function onConfirm(event: React.MouseEvent) {
+    // Keep the dialog open until the server answers, so a failure is shown in context.
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await cancelAction(token);
+      if (result.message) {
+        toast.error(result.message);
+      } else {
+        toast.success(confirmed ? t("doneSeat") : t("doneWaitlist"));
+      }
+      setOpen(false);
+    });
   }
 
   return (
-    <form action={formAction} className="space-y-2">
-      <p className="text-sm">Are you sure? This cannot be undone: if you sign up again, you go to the end of the line.</p>
-      <div className="flex gap-2">
-        <button type="submit" disabled={pending} className="btn-danger">
-          {pending ? "Cancelling…" : "Yes, cancel"}
-        </button>
-        <button type="button" className="btn-secondary" onClick={() => setConfirming(false)} disabled={pending}>
-          Keep my spot
-        </button>
-      </div>
-      {state.message && (
-        <p className="text-sm text-red-700" role="alert">
-          {state.message}
-        </p>
-      )}
-    </form>
+    <AlertDialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
+      <AlertDialogTrigger asChild>
+        <Button variant="destructive" className="h-11">
+          {label}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{confirmed ? t("titleSeat") : t("titleWaitlist")}</AlertDialogTitle>
+          <AlertDialogDescription>{confirmed ? t("bodySeat") : t("bodyWaitlist")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>{t("keep")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={pending} onClick={onConfirm}>
+            {pending ? t("pending") : label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -2,18 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { CalendarIcon, KeyRoundIcon } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
+import { StatusBadge } from "@/components/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import type { Locale } from "@/i18n/config";
 import { getPool } from "@/lib/db";
 import { formatEventTime } from "@/lib/format";
 import { getRegistration } from "@/lib/seats";
 import { CancelButton } from "./cancel-button";
+import { FlashToast } from "@/components/flash-toast";
+import { CopyLinkButton } from "./copy-link";
 
-// The token in this URL is the only key to the registration: keep it out of search engines
-// and out of the Referer header when the attendee follows a link.
-export const metadata: Metadata = {
-  title: "Your spot · Seats",
-  referrer: "no-referrer",
-  robots: { index: false, follow: false },
-};
+// The token in this URL is the only key to the registration (docs/decisions/002). Keep it out
+// of search engines; next.config.ts also sends Referrer-Policy: no-referrer for /r/*.
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("meta");
+  return { title: t("yourSpot"), referrer: "no-referrer", robots: { index: false, follow: false } };
+}
 
 export default async function RegistrationPage({
   params,
@@ -25,47 +32,74 @@ export default async function RegistrationPage({
   await connection();
   const { token } = await params;
   const { new: isNew } = await searchParams;
-  const reg = await getRegistration(getPool(), token);
+  const [reg, t, locale] = await Promise.all([
+    getRegistration(getPool(), token),
+    getTranslations("spot"),
+    getLocale() as Promise<Locale>,
+  ]);
   if (!reg) notFound();
 
+  const active = reg.status !== "cancelled";
+
   return (
-    <main className="space-y-6">
-      {isNew && reg.status !== "cancelled" && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-          <p className="font-medium">Save this page&apos;s link.</p>
-          <p>It is your private link to check or cancel your spot. We also emailed it to {reg.email}.</p>
-        </div>
+    <main className="mx-auto max-w-xl space-y-6">
+      {isNew && active && <FlashToast message={reg.status === "confirmed" ? t("savedToast") : t("waitlistToast")} />}
+
+      {isNew && active && (
+        <Alert>
+          <KeyRoundIcon />
+          <AlertTitle>{t("keepTitle")}</AlertTitle>
+          <AlertDescription>{t("keepBody", { email: reg.email })}</AlertDescription>
+        </Alert>
       )}
 
-      <header className="space-y-1">
-        <p className="text-sm text-neutral-600">Hi {reg.name}, your spot for</p>
-        <h1 className="text-2xl font-semibold">
-          <Link href={`/events/${reg.eventId}`} className="hover:underline">
-            {reg.eventTitle}
-          </Link>
-        </h1>
-        <p className="text-neutral-700">{formatEventTime(reg.startsAt)}</p>
-      </header>
-
-      <section className="card space-y-4">
-        {reg.status === "confirmed" && <p className="badge-green inline-block">Confirmed: you have a seat</p>}
-        {reg.status === "waitlisted" && (
-          <div className="space-y-1">
-            <p className="badge-amber inline-block">Waitlist position #{reg.position}</p>
-            <p className="text-sm text-neutral-600">
-              If someone cancels, the first person on the waitlist gets the seat automatically, and we email you.
+      <Card>
+        <CardContent className="space-y-6">
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">{t("greeting", { name: reg.name })}</p>
+            <h1 className="text-3xl text-balance">
+              <Link href={`/events/${reg.eventId}`} className="hover:underline">
+                {reg.eventTitle}
+              </Link>
+            </h1>
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <CalendarIcon className="size-4 shrink-0" />
+              <time dateTime={reg.startsAt.toISOString()}>{formatEventTime(reg.startsAt, locale)}</time>
             </p>
           </div>
-        )}
-        {reg.status === "cancelled" && <p className="badge-gray inline-block">Cancelled</p>}
 
-        {reg.status !== "cancelled" &&
-          (reg.started ? (
-            <p className="text-sm text-neutral-600">The event has started, so this spot can no longer be cancelled.</p>
-          ) : (
-            <CancelButton token={token} label={reg.status === "confirmed" ? "Cancel my seat" : "Leave the waitlist"} />
-          ))}
-      </section>
+          <div className="space-y-2">
+            <StatusBadge status={reg.status} position={reg.position} />
+            {reg.status === "waitlisted" && (
+              <p className="text-sm text-muted-foreground">
+                {reg.position === 1 ? t("next") : t("ahead", { count: (reg.position ?? 1) - 1 })}
+              </p>
+            )}
+            {reg.status === "cancelled" && (
+              <p className="text-sm text-muted-foreground">
+                {t.rich("cancelledBody", {
+                  link: (chunks) => (
+                    <Link href={`/events/${reg.eventId}`} className="text-primary underline-offset-4 hover:underline">
+                      {chunks}
+                    </Link>
+                  ),
+                })}
+              </p>
+            )}
+          </div>
+
+          {active && (
+            <div className="flex flex-wrap items-center gap-3 border-t pt-6">
+              {reg.started ? (
+                <p className="text-sm text-muted-foreground">{t("started")}</p>
+              ) : (
+                <CancelButton token={token} confirmed={reg.status === "confirmed"} />
+              )}
+              <CopyLinkButton />
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </main>
   );
 }

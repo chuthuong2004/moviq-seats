@@ -1,32 +1,118 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-@layer components {
-  .card {
-    @apply rounded-lg border border-neutral-200 bg-white p-4;
+/* Design tokens: see DESIGN.md ("Color", "Type"). Components use these names, never hex. */
+:root {
+  --background: #f4f6fa;
+  --foreground: #18233b;
+  --card: #ffffff;
+  --card-foreground: #18233b;
+  --popover: #ffffff;
+  --popover-foreground: #18233b;
+  --primary: #2f54eb;
+  --primary-foreground: #ffffff;
+  --secondary: #e9edf5;
+  --secondary-foreground: #18233b;
+  --muted: #e9edf5;
+  --muted-foreground: #5b6780;
+  --accent: #e9edf5;
+  --accent-foreground: #18233b;
+  --destructive: #c8372d;
+  --border: #dde3ee;
+  --input: #cbd3e1;
+  --ring: #2f54eb;
+  --radius: 0.5rem;
+
+  --seat-free: #cbd3e1;
+  --queue: #9a5b00;
+  --queue-soft: #fcf1dc;
+  --success: #1f7a52;
+  --success-soft: #e3f3ea;
+}
+
+@theme inline {
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-seat-free: var(--seat-free);
+  --color-queue: var(--queue);
+  --color-queue-soft: var(--queue-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.67);
+  /* DESIGN.md: 8px for buttons and inputs (rounded-lg), 12px for cards (rounded-xl). */
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+
+  /* Display sizes never go below 1.15 line height: tighter clips Vietnamese stacked marks. */
+  --text-3xl--line-height: 1.15;
+  --text-4xl--line-height: 1.15;
+  --text-5xl--line-height: 1.15;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-  .input {
-    @apply block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900;
+  html {
+    @apply font-sans;
   }
-  .btn-primary {
-    @apply inline-flex items-center rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50;
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-size: 0.9375rem;
+    line-height: 1.5;
   }
-  .btn-secondary {
-    @apply inline-flex items-center rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50;
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
   }
-  .btn-danger {
-    @apply inline-flex items-center rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50;
-  }
-  .badge-green {
-    @apply rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800;
-  }
-  .badge-amber {
-    @apply rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900;
-  }
-  .badge-gray {
-    @apply rounded-full bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-700;
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
   }
 }
 
-body {
-  @apply bg-neutral-50 text-neutral-900 antialiased;
+/* shadcn controls replace the outline with a faint ring (and a red 20% ring on destructive
+   buttons). DESIGN.md asks for one clear 2px seat-blue ring on everything interactive. */
+@layer utilities {
+  [data-slot="button"]:focus-visible,
+  [data-slot="input"]:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
