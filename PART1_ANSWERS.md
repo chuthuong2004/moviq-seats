@@ -23,4 +23,4 @@ Most of my recent work is private client work, so here is what I built and my ro
 - **Saramin Vietnam** (recruitment platform; Next.js, React, Java Spring Boot, Postgres, Elasticsearch, Kafka): I owned the Product, Job and Placement modules, led the data migration from the old system, rebuilt the admin app and worked on SEO. I also set up the AI tooling for the three repos (agents, skills, changelog rules) that the whole team uses.
 - **PITB** (Korean commerce platform; Next.js, NestJS, AWS ECS, RDS): fullstack work, including the fixes after a launch-day traffic incident (caching, rate limiting by the real client IP, load headroom).
 - **Harnix** (platform for embedding AI agents into products; FastAPI, Postgres, Redis): co-developer, about 350 commits. **Harnix Growth**: built almost entirely by me (65 of 66 commits).
-- **This take-home**: https://github.com/<your-account>/moviq-seats
+- **This take-home**: https://github.com/chuthuong2004/moviq-seats

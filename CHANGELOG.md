@@ -5,6 +5,9 @@ What changed for people using or running Seats, and why. Newest first. Format: [
 ## Unreleased
 
 ### Added
+- **Architecture document** (`docs/architecture.md`): context and container diagrams, data model and invariants, registration state machine, sequence diagrams for the critical flows, concurrency model, trade-offs, risk register, service-level targets and an evolution plan.
+- **"Your spot" on the event page.** After signing up, or opening your private link, on a device, the event page shows "You have a seat" or "You are #2 on the waitlist" with a link to your private page, instead of offering the form again. Uses an httpOnly cookie (ADR 002 update, AC15).
+- **New event visuals:** a calendar tile for every event, a seat map drawn as seats with a legend and a numbered waiting line, attendee avatars, and the private page as a ticket. On phones the sign-up card comes right after the seat map.
 - **Vietnamese and English.** Every screen, validation message and email is in both languages, with an EN / VI switch in the header. The first visit follows the browser's language. URLs are the same in both languages so a shared link works for everyone. (ADR 004, spec A11, AC13)
 - **Emails in the recipient's language.** The language someone signs up in is stored on their registration, so the "a seat opened up" email reaches them in their language even when someone using the other language cancelled. (AC14)
 - **Rate limits** on sign-up (10 per 10 minutes per IP) and event creation (10 per hour per IP), stored in Postgres so they hold across app instances. (spec A12)
@@ -29,6 +32,8 @@ What changed for people using or running Seats, and why. Newest first. Format: [
 - The app port is published on 127.0.0.1 only, like Postgres and Mailpit, so the demo private links cannot be used from the local network.
 
 ### Fixed
+- Inputs no longer show an outline or ring on focus; the border turning seat blue is the indicator.
+- A full event's bar on the home page is amber, not a "complete" blue bar.
 - An organizer outside GMT+7 could store the wrong time without noticing: the date field now shows a live preview of what attendees will see ("Attendees will see: Mon 28 Dec 2026, 19:00 (GMT+7)").
 - The event page and the private page each read in one database snapshot, so a promotion committing mid-request can no longer show "5 going" next to four names or "waitlisted, #0".
 - A very busy event can no longer use up the database pool: lock waits time out after 5 s and pool checkout after 5 s, and a connection whose rollback failed is discarded instead of reused.

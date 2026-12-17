@@ -1,35 +1,115 @@
 # Seats
 
-Event sign-ups with a fair waitlist. An organizer creates an event with a number of seats. People sign up with a name and email. When the event is full they join a waitlist and see their place in line. When someone with a seat cancels, the person who has waited longest gets it automatically and is emailed. In English and Vietnamese.
+Event sign-ups with a fair waitlist. Organizers create an event with a fixed number of seats and share its link. People sign up with a name and email; when the event is full they join a waitlist and see their place in line. When someone with a seat cancels, the person who has waited longest gets it automatically and is emailed. English and Vietnamese.
 
-**Stack:** Next.js 16 (App Router, Server Actions), React 19, TypeScript, PostgreSQL 17, shadcn/ui + Tailwind 4, next-intl, Zod 4, Vitest. Docker Compose for a one-command start; Mailpit catches emails locally.
+![Event page: seat map with taken seats and the waiting line, attendees, waitlist and the sign-up card](docs/screenshots/event.png)
 
-| | |
-| --- | --- |
-| Part 1 answers | [PART1_ANSWERS.md](PART1_ANSWERS.md) |
-| Product spec, assumptions, acceptance criteria | [docs/spec.md](docs/spec.md) |
-| Design system | [DESIGN.md](DESIGN.md) |
-| Decisions (ADRs) | [docs/decisions/](docs/decisions/) |
-| How AI is used and checked | [docs/ai-workflow.md](docs/ai-workflow.md), [CLAUDE.md](CLAUDE.md), [.claude/](.claude/) |
-| What changed | [CHANGELOG.md](CHANGELOG.md) |
+> **Reviewing the take-home?** Run it with `docker compose up --build` ([Quick start](#quick-start)), then read [Take-home notes](#take-home-notes) for assumptions, trade-offs, time spent and AI usage. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
 
-## Run it
+## Contents
 
-Needs Docker.
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Scripts](#scripts)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Deployment and operations](#deployment-and-operations)
+- [Security](#security)
+- [Contributing and AI agents](#contributing-and-ai-agents)
+- [Roadmap](#roadmap)
+- [Take-home notes](#take-home-notes)
+
+## Features
+
+- **Create an event** with a name, date and time (with a live preview of what attendees will see in the event's time zone) and a number of seats.
+- **Event page:** seats left, a seat map of taken and free seats with the waiting line after it, who is going, the numbered waitlist, and the sign-up card.
+- **Sign up** with a name and email: you get a seat if one is free, otherwise a place in the waitlist with your position.
+- **Automatic promotion:** when someone with a seat cancels, the person who has waited longest gets it in the same transaction, and is emailed.
+- **Private link per attendee** (`/r/<token>`), shown as a ticket: your seat or place in line, cancel with a confirm step, copy link. No accounts.
+- **Remembers you on this device:** the event page shows "You are #2 on the waitlist" instead of the form once you have signed up or opened your link.
+- **Emails** with the private link after sign-up and "A seat opened up" on promotion, in the language the person signed up in.
+- **English and Vietnamese**, chosen by a switch or the browser's language; the same URLs in both.
+- **Production basics:** rate limits, security headers, health check, error and loading states, Docker image, CI.
+
+<table>
+  <tr>
+    <td width="30%" valign="top"><img src="docs/screenshots/event-mobile.png" alt="Event page on a phone in Vietnamese, showing 'You are #1 on the waitlist' instead of the form"></td>
+    <td valign="top">
+      <img src="docs/screenshots/home.png" alt="Upcoming events with calendar tiles and seat availability"><br>
+      <img src="docs/screenshots/ticket.png" alt="Private page shown as a ticket with the attendee's waitlist position">
+    </td>
+  </tr>
+</table>
+
+## Tech stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Framework | Next.js 16 (App Router, Server Components, Server Actions), React 19, TypeScript | One codebase and one deploy; Server Actions come with an Origin check |
+| Database | PostgreSQL 17 via `pg` | Row locks make the seat rules simple and provably correct ([ADR 001](docs/decisions/001-lock-the-event-row.md)) |
+| Validation | Zod 4 | One schema per form, validated on the server |
+| UI | shadcn/ui (Radix), Tailwind CSS 4, lucide icons, sonner toasts | Accessible components owned by the repo; tokens from [DESIGN.md](DESIGN.md) |
+| Font | Be Vietnam Pro (self-hosted) | Drawn for Vietnamese diacritics, reads well in English |
+| i18n | next-intl | Server Components, Server Actions and emails, ICU plurals ([ADR 004](docs/decisions/004-two-languages-without-locale-urls.md)) |
+| Email | nodemailer; Mailpit locally | Sent after the commit and the response ([ADR 003](docs/decisions/003-email-after-commit.md)) |
+| Tests | Vitest against a real Postgres | The bugs that matter only appear with real transactions |
+| Delivery | Docker Compose, multi-stage image, GitHub Actions | One command to run; CI runs the same checks as `npm run check` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -->|pages| RSC[Server Components]
+  B -->|forms| SA[Server Actions<br/>validate with Zod, rate limit]
+  RSC --> L[src/lib/seats.ts<br/>all seat rules]
+  SA --> L
+  L -->|"BEGIN; SELECT … FOR UPDATE on the event row; …; COMMIT"| PG[(PostgreSQL)]
+  SA -.->|"after(): once the response is sent"| M[mailer.ts] -.-> SMTP[SMTP / Mailpit]
+```
+
+- **One module owns the rules.** Every change to who holds a seat goes through `src/lib/seats.ts`. Each one starts by locking the event row, so sign-ups and cancels for one event run one at a time while different events never wait for each other. Pages and actions never write registration SQL.
+- **Promotion is part of the cancel.** The same transaction fills freed seats from the waitlist in order (`UPDATE … WHERE id IN (SELECT … ORDER BY id LIMIT free_seats)`), so a seat is never left empty after a cancel commits.
+- **Email never blocks or undoes a seat change.** It runs after the commit and after the response, best effort, with short SMTP timeouts.
+
+**Data model**
+
+| Table | Purpose | Notes |
+| --- | --- | --- |
+| `events` | id (uuid), title, starts_at (UTC), capacity | Capacity 1–10,000 |
+| `registrations` | event, name, email, status (`confirmed` / `waitlisted` / `cancelled`), `token_hash`, locale, timestamps | Waitlist order is the row id; positions are computed. Partial unique index: one active sign-up per email per event. Only the SHA-256 of the private-link token is stored. |
+| `rate_limits` | key, window, hits | Fixed windows, shared by all app instances |
+
+The schema is in [db/schema.sql](db/schema.sql). It is idempotent and applied on every start by `scripts/migrate.mjs`.
+
+**Full architecture document:** [docs/architecture.md](docs/architecture.md) covers context and container diagrams, the registration state machine, sequence diagrams for sign-up, cancel and promotion and the last-seat race, the concurrency model, invariants, security, trade-offs, a risk register, service-level targets and how the system is expected to grow.
+
+## Getting started
+
+### Prerequisites
+
+- Docker with Compose v2 (for the quick start and for the database in development)
+- Node.js 24 and npm (for local development only)
+
+### Quick start
 
 ```bash
 docker compose up --build
 ```
 
-- **App:** http://localhost:3000. Demo data is seeded on first start: a full event with a waitlist, an event with free seats, an empty one.
-- **Emails the app sends:** http://localhost:8025 (Mailpit).
-- **Try the main flow:** open http://localhost:3000/r/demo-alice (Alice has a seat) and cancel it. On the event page, Dung has moved from waitlist #1 to a seat, and Mailpit has Dung's "A seat opened up" email. http://localhost:3000/r/demo-dung is Dung's private page.
-- **Language:** EN / VI switch in the header. The first visit follows the browser's language.
-- Health check: http://localhost:3000/api/health
+| What | Where |
+| --- | --- |
+| App | http://localhost:3000 |
+| Emails the app sends (Mailpit) | http://localhost:8025 |
+| Health check | http://localhost:3000/api/health |
 
-All ports are bound to 127.0.0.1. Postgres is on host port 55432 so it does not clash with a local Postgres.
+Demo data is seeded on first start: a full event with a waitlist, an event with free seats and an empty one. To see the main flow, open http://localhost:3000/r/demo-alice (Alice has a seat) and cancel it. On the event page Dung moves from waitlist #1 to a seat, and Mailpit has Dung's "A seat opened up" email.
 
-### Development
+All ports are bound to 127.0.0.1. Postgres is published on host port 55432 so it does not clash with a local Postgres. Reset the data with `docker compose down -v`.
+
+### Local development
 
 ```bash
 npm install
@@ -37,131 +117,173 @@ docker compose up -d db mail      # Postgres (also creates the seats_test databa
 cp .env.example .env.local
 npm run db:migrate -- --seed      # schema + demo data
 npm run dev                       # http://localhost:3000
-npm run check                     # lint, typecheck, tests, production build (what CI runs)
 ```
 
-## What is in it
+## Configuration
 
-| Page | What it does |
+Set in `.env.local` for development; `docker-compose.yml` sets them for the container.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | yes | — | Postgres connection string |
+| `APP_URL` | yes in production | `http://localhost:3000` | Public base URL, used for links in emails |
+| `SMTP_URL` | no | unset: emails are only logged | `smtp://` or `smtps://` URL, credentials allowed. Use `127.0.0.1`, not `localhost`, for a local Mailpit |
+| `MAIL_FROM` | no | `Seats <no-reply@seats.local>` | Sender address |
+| `NEXT_PUBLIC_APP_TIMEZONE` | no | `Asia/Ho_Chi_Minh` | Time zone all times are shown in (build-time) |
+| `TRUSTED_PROXY_HOPS` | no | `1` | Number of proxies in front of the app; the rate limit reads the client IP that many entries from the right of `X-Forwarded-For` |
+| `TEST_DATABASE_URL` | tests only | `postgres://seats:seats@localhost:55432/seats_test` | Database the test suite resets |
+| `SEED` | no | unset | Container only: `1` seeds demo data into an empty database on start. Do not set it in production |
+| `PORT` | no | `3000` | Port the server listens on |
+
+## Scripts
+
+| Command | What it does |
 | --- | --- |
-| `/` | Upcoming events with seats left or "Full, N waiting", and a small seat bar for each |
-| `/events/new` | Create an event: name, date and time (with a preview of what attendees will see), number of seats |
-| `/events/[id]` | Seats left as a big number and a seat map (taken, free, people waiting), who is going, the numbered waitlist, and the sign-up card |
-| `/r/[token]` | The attendee's private page: their seat or place in line, cancel (with a confirm step), copy link |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build / server (the Docker image runs the standalone server instead) |
+| `npm run check` | Lint, typecheck, tests and build: the definition of done, same as CI |
+| `npm test` | Vitest; needs the `db` container |
+| `npm run lint` / `npm run typecheck` | ESLint / `tsc --noEmit` |
+| `npm run format` | Prettier on `src`, `tests`, `scripts` |
+| `npm run db:migrate [-- --seed]` | Apply the schema (and seed demo data into an empty database) |
 
-All seat rules live in one file, [`src/lib/seats.ts`](src/lib/seats.ts). Server Actions validate input with Zod, call it, revalidate and redirect. Pages only read.
+## Project structure
 
-## Assumptions
+```
+src/
+  app/                    routes (App Router)
+    page.tsx              upcoming events
+    events/new/           create an event
+    events/[id]/          event page, sign-up form
+    r/[token]/            private page (ticket), cancel, copy link
+    api/health/           health check
+    actions.ts            Server Actions: validate, rate limit, call seats.ts, revalidate
+  components/             app components: SeatMap, DateTile, StatusBadge, LocaleSwitcher, …
+  components/ui/          shadcn/ui components (generated)
+  lib/
+    seats.ts              all seat rules and their transactions
+    validation.ts         Zod schemas for every input
+    rate-limit.ts         Postgres-backed rate limits
+    mailer.ts             best-effort email after the response
+    my-spots.ts           remembers private links on this device (httpOnly cookie)
+    format.ts, db.ts      time formatting, pool and transactions
+  i18n/                   language selection for next-intl
+messages/                 en.json, vi.json: every user-visible string
+db/schema.sql             idempotent schema
+scripts/migrate.mjs       migrations and demo seed
+tests/                    Vitest suites against Postgres
+docs/                     architecture, spec, ADRs, AI workflow, screenshots
+.claude/                  agent harness: skills, review agents, hooks
+```
 
-The brief left these open. Each is in [docs/spec.md](docs/spec.md) with its reason, and I would confirm them with the client.
-
-1. **No accounts.** Anyone can create an event or sign up.
-2. **People cancel with a private link** (`/r/<token>`), shown after sign-up and emailed. Without accounts, something has to stop people cancelling each other. 256 random bits; only the SHA-256 hash is stored ([ADR 002](docs/decisions/002-private-links-instead-of-accounts.md)).
-3. **One active sign-up per email per event,** compared trimmed and lowercase. After cancelling you can sign up again, at the back of the line.
-4. **First come, first served; promotion is instant.** No "accept within 24 hours" step (see Next).
-5. **Names are public, emails never are.** The brief asks for attendee lists; emails are personal data.
-6. **Leaving the waitlist promotes nobody;** the people behind move up one place.
-7. **Sign-up and cancel close when the event starts.** Past events leave the home page, but their pages still work.
-8. **Times are stored in UTC and shown in one zone,** Asia/Ho_Chi_Minh (configurable). The organizer's browser sends an exact instant, so the server never guesses a zone.
-9. **Capacity 1 to 10,000, fixed after creation.** Shrinking capacity is a policy question (who loses their seat?) I would ask about, not guess.
-10. **English and Vietnamese, same URLs.** A link shared in a group chat opens in each reader's language ([ADR 004](docs/decisions/004-two-languages-without-locale-urls.md)).
-11. **Sign-up and event creation are rate limited per IP** (10 sign-ups per 10 minutes, 10 events per hour). A public form with no accounts is an easy spam target.
-
-## Decisions and trade-offs
-
-**The database protects the seat count.** The rule that must never break is "no more confirmed people than seats, and the waitlist in order". Every change to who holds a seat starts by locking that event's row (`SELECT … FOR UPDATE`), so changes for one event run one at a time and different events never wait for each other. A partial unique index backs up the duplicate-email rule. ([ADR 001](docs/decisions/001-lock-the-event-row.md))
-- *Considered:* `SERIALIZABLE` with retries (correct, but retry code on every path) and an optimistic counter (fast, but the waitlist still needs a lock). A row lock is the simplest thing that is clearly correct at this scale. It would only become a bottleneck at thousands of sign-ups per second on one event, which needs a queue anyway. A 5-second `lock_timeout` stops a very busy event from tying up the connection pool.
-
-**Promotion happens in the same transaction as the cancel.** No background job that can lag or fail: the seat is never empty after the cancel commits.
-
-**Email after the commit, after the response.** Next.js `after()` sends it once the user has been redirected. It is best effort with short SMTP timeouts, so a slow or broken mail server can never block a sign-up or undo one ([ADR 003](docs/decisions/003-email-after-commit.md)). The trade-off: a failed email is logged, not retried (see Next).
-
-**History, not deletes.** A status column (`confirmed`, `waitlisted`, `cancelled`) plus timestamps. Waitlist order is the row id; positions are computed, so nothing has to be renumbered.
-
-**Postgres in tests, not mocks.** This problem is about concurrency, so the tests use the same locks as production.
-
-**Server Actions, no separate API.** One codebase, one deploy, built-in Origin check against cross-site posts. If a mobile app needed an API, route handlers would call the same `seats.ts` functions.
-
-**A real design system, not a default theme.** [DESIGN.md](DESIGN.md) is the source of truth for screens: one memorable element (the seat map shows taken seats, free seats and the line at a glance), tokens, type, layout, the states every screen handles, writing rules in both languages, and an accessibility floor. Built on shadcn/ui so the components are accessible and owned by the repo.
-
-**Be Vietnam Pro, one family.** Drawn for Vietnamese, so stacked diacritics (ễ, ặ) do not collide, and it reads well in English. Self-hosted, no Google Fonts call.
-
-**Two languages without locale URLs.** next-intl, a cookie, then `Accept-Language`. Validation schemas return keys; actions translate them. Each registration stores its language, so a promotion email reaches the promoted person in their language even when someone using the other language cancelled.
-
-## Tests and why these
+## Testing
 
 ```bash
-npm test     # 31 tests; the seat tests run against real Postgres (seats_test database)
+docker compose up -d db
+npm test            # 35 tests
 ```
 
-I tested where a bug would hurt people and be hard to see in a demo:
+The seat tests run real parallel transactions against Postgres, because overselling and double promotion only happen under real concurrency:
 
-- **30 people sign up at the same moment for 5 seats.** Exactly 5 confirmed, waitlist positions exactly 1 to 25. This is the race that oversells events, and it only appears with real parallel transactions.
-- **3 confirmed people cancel at the same moment:** exactly the first three waiting are promoted, once each.
-- **Cancels and new sign-ups at the same moment:** freed seats go to people already waiting, never to a newcomer, and the waitlist has no gaps.
-- **5 parallel sign-ups with the same email:** one gets the spot, four get a clear "already signed up", not a database error.
-- **A double-clicked cancel** counts once and frees one seat.
-- **Order and rules:** longest wait is promoted, leaving the waitlist promotes nobody, duplicate email (case and spaces ignored), sign up again after cancelling (back of the line), closed after start, only the token hash stored, a bad event id is "not found", not a 500.
-- **Languages:** the registration keeps its language; an explicit locale wins over the visitor's cookie (the email bug below); English and Vietnamese have exactly the same keys; every validation error has a message.
-- **Input and abuse:** names must be one plain line (the email-injection finding below); a forged `X-Forwarded-For` cannot dodge the rate limit; the rate limit holds under parallel hits.
-- **Time:** 19:00 at UTC+7 is stored as 12:00 UTC and shown as 19:00 (GMT+7) in both languages.
+- 30 simultaneous sign-ups for 5 seats: exactly 5 confirmed, waitlist positions exactly 1–25.
+- 3 simultaneous cancels: exactly the first three waiting are promoted, once each.
+- Cancels and new sign-ups at the same moment: freed seats go to people already waiting, never to a newcomer.
+- 5 parallel sign-ups with one email: one spot, four clear "already signed up" answers, no database error.
+- A double-clicked cancel frees one seat, not two.
+- Rules: promotion order, leaving the waitlist, duplicate emails (case and spaces), re-sign-up goes to the back, closed after start, only token hashes stored.
 
-**The tests can fail.** I removed `FOR UPDATE` from the event lock and ran the seat tests three times: all four concurrency tests failed every time; with the lock back they pass. An independent review agent repeated this check.
+Other suites cover input validation (including one-line names that cannot inject email content), the rate limit (also with a forged `X-Forwarded-For`), time display in both languages, language selection, translation key parity, and the device cookie.
 
-Not covered by automated tests: the UI. I checked every screen in a browser (Playwright) at 390px and 1280px in both languages, including errors, the cancel dialog and the emails in Mailpit. End-to-end tests are in "Next".
+**The tests can fail:** with `FOR UPDATE` removed from the event lock, the four concurrency tests fail on every run. The UI is checked by hand in a browser at 390px and 1280px in both languages; end-to-end tests are on the [roadmap](#roadmap).
 
-## Extra feature: emails
+## Deployment and operations
 
-The attendee gets their private link by email after signing up, and a promoted person gets "A seat opened up", each in the language they signed up in. Automatic promotion is not much use if the promoted person never finds out: they would not come and the seat would be wasted. It also means closing the tab does not lose the private link.
+- **Image:** `docker build -t seats .` produces a multi-stage image with the Next.js standalone server, running as the non-root `node` user. On start it applies the schema (idempotent), then starts the server.
+- **Database:** PostgreSQL 13 or later. Back it up like any Postgres; there is no other state.
+- **Behind a proxy:** run behind a reverse proxy or load balancer that terminates TLS and appends to `X-Forwarded-For`; set `TRUSTED_PROXY_HOPS` to the number of proxies. Without one, the rate limit can be dodged with a forged header.
+- **Health:** `GET /api/health` returns 200 when the database answers, 503 otherwise. The Compose healthcheck uses it.
+- **Scaling:** the app is stateless and can run several instances; rate limits live in Postgres. A single event's sign-ups are serialized by its row lock, with a 5-second `lock_timeout` so a very busy event cannot exhaust the connection pool (10 per instance).
+- **Logs:** to stdout. Private-link tokens, email bodies and recipient addresses are never logged.
 
-## Production details
+## Security
 
-- Security headers on every response; `no-referrer`, `noindex` and `no-store` on private links. Tokens and email bodies are never logged; mail errors are logged as codes, without addresses.
-- Rate limits stored in Postgres, so they hold across several app instances. Behind a proxy, set `TRUSTED_PROXY_HOPS` to the number of proxies (default 1).
-- `/api/health` checks the database; the Docker healthcheck uses it.
-- Error page and loading skeletons on every route; forms keep what you typed after an error.
-- Multi-stage Docker image with Next.js standalone output, running as a non-root user; migrations run on start and are idempotent.
-- CI (GitHub Actions): lint, typecheck, tests against a Postgres service, build, Docker build.
+- Private links are 256 random bits; only their SHA-256 is stored ([ADR 002](docs/decisions/002-private-links-instead-of-accounts.md)). `/r/*` sends `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` and `Cache-Control: private, no-store`. The device cookie holding them is httpOnly and SameSite=Lax.
+- Security headers on every response: `X-Content-Type-Options`, `frame-ancestors 'none'`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`.
+- All SQL is parameterized; every input is validated with Zod on the server; names and titles must be one plain line.
+- Rate limits on sign-up (10 per 10 minutes per IP) and event creation (10 per hour per IP).
+- Emails are never shown on public pages.
+- Known gaps are on the [roadmap](#roadmap): no link-resend flow, and "already signed up" reveals that an email is registered for an event.
 
-## Not done, and what I would do next
+## Contributing and AI agents
 
-1. **Organizer controls:** an organizer link to edit the event, change capacity, remove people, close sign-ups. Today nobody can change an event after creating it.
-2. **Resend my link:** today a lost email means a lost private link. A "send me my link again" form would email it to the address on file, and must answer the same way whether or not the email is registered.
-3. **Don't reveal who signed up:** the "already signed up" message tells anyone that an email is registered for an event. Fine for a meetup, not for a sensitive event; the fix is the same neutral answer plus an email.
-4. **Accept within a time limit:** a promoted person confirms within, say, 24 hours, or the seat moves on. Needs a scheduled job; `confirmed_at` is ready for it.
-5. **Reliable email:** an outbox table written in the same transaction and a worker with retries. Email verification before a spot counts.
-6. **HTTP 404 for unknown links:** unknown event or private links show "Not found" (and are `noindex`), but the status code is 200 because the loading skeleton starts streaming first. Check existence before the streamed part.
-7. **End-to-end tests** with Playwright for the main flows in both languages; live updates of the waitlist position.
+Read [CLAUDE.md](CLAUDE.md) first; it applies to people and AI agents alike. How the system fits together is in [docs/architecture.md](docs/architecture.md), requirements in [docs/spec.md](docs/spec.md), decisions in [docs/decisions/](docs/decisions/), and every screen follows [DESIGN.md](DESIGN.md).
 
-## Time spent
+A change is done when `npm run check` passes, new seat logic has a test (in parallel if it can race), [CHANGELOG.md](CHANGELOG.md) has an entry, and the review agents have been run.
+
+The repo includes the harness used to build it with Claude Code: rules in `CLAUDE.md`, skills in `.claude/skills/`, four review agents in `.claude/agents/`, and hooks in `.claude/settings.json` that block edits to secrets, generated components and the lockfile and run Prettier and ESLint on every edit. How it is used, and every time the AI got something wrong, is in [docs/ai-workflow.md](docs/ai-workflow.md).
+
+## Roadmap
+
+1. **Organizer controls:** an organizer link to edit the event, change capacity, remove people, close sign-ups.
+2. **Resend my link:** email the private link again, with the same answer whether or not the email is registered.
+3. **Don't reveal who signed up:** replace "already signed up" with that same neutral answer plus an email.
+4. **Accept within a time limit:** a promoted person confirms within, say, 24 hours, or the seat moves on (`confirmed_at` is ready for it).
+5. **Reliable email:** an outbox table written in the same transaction, a worker with retries, and email verification before a spot counts.
+6. **HTTP 404 for unknown links:** they show "Not found" and are `noindex`, but return 200 because the loading skeleton streams first.
+7. **End-to-end tests** with Playwright in both languages; live updates of the waitlist position.
+
+---
+
+## Take-home notes
+
+The brief asked the README to cover these. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
+
+### Assumptions
+
+The brief left these open. Each is in [docs/spec.md](docs/spec.md) with its reason; I would confirm them with the client.
+
+1. **No accounts.** Anyone can create an event or sign up.
+2. **People cancel with a private link**, shown after sign-up and emailed, so nobody can cancel someone else.
+3. **One active sign-up per email per event**, compared trimmed and lowercase. After cancelling you can sign up again, at the back of the line.
+4. **First come, first served; promotion is instant**, with no "accept within 24 hours" step.
+5. **Names are public, emails never are.**
+6. **Leaving the waitlist promotes nobody;** the people behind move up one place.
+7. **Sign-up and cancel close when the event starts.**
+8. **Times are stored in UTC and shown in one zone** (Asia/Ho_Chi_Minh, configurable).
+9. **Capacity 1 to 10,000, fixed after creation.** Shrinking capacity is a policy question (who loses their seat?) to ask, not guess.
+10. **English and Vietnamese, same URLs**, so a link shared in a group chat opens in each reader's language.
+11. **Rate limits per IP** on sign-up and event creation: a public form with no accounts is an easy spam target.
+
+### Decisions and trade-offs
+
+- **A row lock on the event**, not `SERIALIZABLE` with retries (retry code on every path) or an optimistic counter (the waitlist still needs a lock). The simplest thing that is clearly correct at this scale; it only becomes a bottleneck at thousands of sign-ups per second on one event, which needs a queue anyway.
+- **Promotion inside the cancel transaction**, not a background job that can lag or fail.
+- **Email after the commit and after the response**: it can never block or undo a sign-up. The cost: a failed email is logged, not retried (roadmap 5).
+- **History, not deletes**: a status column and timestamps; positions are computed, so nothing is renumbered.
+- **Postgres in tests, not mocks**, because the problem is concurrency.
+- **Server Actions, no JSON API**: one codebase and deploy. A mobile app would get route handlers calling the same `seats.ts`.
+- **A written design system** ([DESIGN.md](DESIGN.md)) with one memorable element, the seat map, instead of a default theme; built on shadcn/ui.
+- **Two languages without locale URLs**: a cookie, then `Accept-Language`. Each registration stores its language so emails reach people in theirs.
+- **A single app, not a monorepo**: one deployable and one package. A monorepo would pay off once a second app (for example a React Native client) shares the seat rules or types.
+
+### Time spent
 
 <!-- TODO before sending: replace the [fill in] values with real numbers. -->
 - Core brief (seat rules, tests, pages, Docker, first README): about **[fill in]** hours.
-- Then, on purpose, beyond the 3-hour guide: design system and shadcn UI, English and Vietnamese, rate limits and production details, the agent harness and the review round: about **[fill in]** hours.
+- Then, on purpose, beyond the 3-hour guide: design system and UI, English and Vietnamese, production details, the agent harness and the review round: about **[fill in]** hours.
 - Part 1 answers: about **[fill in]** minutes.
 
-## AI usage notes
+### AI usage notes
 
-I built this with Claude Code inside a harness that lives in the repo ([docs/ai-workflow.md](docs/ai-workflow.md)): `CLAUDE.md` with rules that are not negotiable, skills that are checklists for each kind of change, hooks that block risky files and lint every edit, and four review agents that run as independent subagents. I decided the data model, the locking approach and the product assumptions before generating code, and I read every line that touches seats.
+I built this with Claude Code inside the harness described in [Contributing and AI agents](#contributing-and-ai-agents). I decided the data model, the locking approach and the product assumptions before generating code, and I read every line that touches seats.
 
-**Moments where I rejected or changed what the AI produced** (the full log is in [docs/ai-workflow.md](docs/ai-workflow.md#corrections-log)):
+**Moments where I rejected or changed what the AI produced** (full log in [docs/ai-workflow.md](docs/ai-workflow.md#corrections-log)):
 
-1. **Promotion emails in the wrong language.** The AI's next-intl setup always read the visitor's cookie and ignored the locale the mailer passed in. So when Alice cancelled from the Vietnamese interface, Dung, who signed up in English, got a Vietnamese email. Unit tests passed, because they checked the stored language, not the email. I caught it by reading the actual emails in Mailpit during the Docker run, checked the next-intl docs to confirm how the override works, moved the logic into a small pure function and added a regression test.
-2. **Validating the email before trimming it.** The first schema was `z.email().trim()`, which checks the format before removing spaces, so an email pasted with a trailing space (common on phones) was rejected. Changed to trim, then validate, with a test.
-3. **A validation error wiped the whole form.** Clicking through in a browser, one wrong field (capacity 0) cleared the name and date too: React 19 resets a form after its action, and the generated forms kept no values. Tests could not see this. The actions now send back what was typed and the inputs use it.
-4. **The "has the event started?" rule was in two places**, the page (with `Date.now()` in render) and `seats.ts`. The linter flagged the impure render; the real problem was a rule that could drift. It now lives only in `seats.ts`, with an injectable clock and a test.
+1. **Promotion emails in the wrong language.** The AI's next-intl setup always read the visitor's cookie and ignored the locale the mailer passed in, so when Alice cancelled from the Vietnamese interface, Dung, who signed up in English, got a Vietnamese email. Unit tests passed because they checked the stored language, not the email. I caught it by reading the emails in Mailpit during the Docker run, confirmed the override in the next-intl docs, moved the logic into a pure function and added a regression test.
+2. **Validating the email before trimming it.** `z.email().trim()` checks the format before removing spaces, so an email pasted with a trailing space (common on phones) was rejected. Changed to trim, then validate, with a test.
+3. **A validation error wiped the whole form.** In the browser, one wrong field cleared the name and date too: React 19 resets a form after its action, and the generated forms kept no values. The actions now send back what was typed.
+4. **The sign-up form showed again after signing up.** Testing as a user, the event page still offered "Join the waitlist" to someone already on it. The private link is now remembered on the device (httpOnly cookie), and the page shows your place instead.
 
-**What the review agents found.** Before calling it done I ran the four agents from `.claude/agents/` as independent subagents on the whole tree. None found a seat-rule bug, and the concurrency auditor repeated the mutation check. They did find real problems, which I fixed:
-- **Email injection (security agent):** a "name" with line breaks wrote its own paragraphs, with a fake link, into the email Seats sends to any address. Names and titles must now be one plain line.
-- **Rate limit bypass (reviewer):** the client IP was the first `X-Forwarded-For` entry, which the client controls.
-- **Wrong event time for organizers outside GMT+7 (reviewer):** fixed with a live preview of what attendees will see.
-- **Two-snapshot reads, pool exhaustion under a hot event, two missing race tests (concurrency agent).**
-- **Accessibility and copy gaps (UI agent):** unlinked hints and errors, a faint focus ring, line height too tight for Vietnamese, inconsistent Vietnamese terms.
+**What the review agents found.** Before calling it done I ran the four agents in `.claude/agents/` as independent subagents. None found a seat-rule bug, and the concurrency auditor repeated the mutation check. They found real problems that I fixed: email injection through a multi-line name, a rate limit that a forged `X-Forwarded-For` could bypass, the wrong event time for organizers outside GMT+7, two-snapshot reads, pool exhaustion under one busy event, two missing race tests, and accessibility and copy gaps. The full table is in [docs/ai-workflow.md](docs/ai-workflow.md#what-the-review-agents-found-on-the-near-final-code).
 
-One finding is written down instead of fixed (HTTP 200 for unknown links, "Next" item 6). The full table is in [docs/ai-workflow.md](docs/ai-workflow.md#what-the-review-agents-found-on-the-near-final-code).
-
-**What I did not trust and checked myself:**
-- **The locking.** The mutation check above, and I read the promotion `UPDATE` line by line to confirm it can never promote more people than there are free seats.
-- **Library APIs**, against current docs instead of the AI's memory: Zod 4 uses `{ error }` not `{ message }`; Next.js 16 has async `params`, `after()`, and a starter setting (`cacheComponents`) I turned off; next-intl's request config receives explicit locale overrides.
-- **Private links:** random token (not an id), only the hash stored, `no-referrer` and `noindex` headers, no email on public pages, all SQL parameterized.
-- **The Vietnamese copy:** written, not machine-translated, and read on screen at phone width.
+**What I did not trust and checked myself:** the locking (mutation check, and the promotion `UPDATE` read line by line); library APIs against current docs (Zod 4 `{ error }`, Next.js 16 async `params` and `after()`, next-intl locale overrides); private-link handling; and the Vietnamese copy, written rather than machine-translated and read at phone width.
