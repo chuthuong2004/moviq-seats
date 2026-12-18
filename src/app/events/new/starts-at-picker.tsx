@@ -88,7 +88,7 @@ export function StartsAtPicker({
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -98,7 +98,7 @@ export function StartsAtPicker({
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             className={cn(
-              "h-11 w-full justify-start gap-2 border-input bg-transparent px-3 font-normal hover:bg-muted/60 sm:w-64",
+              "h-11 w-full justify-start gap-2 border-input bg-transparent px-3 font-normal hover:bg-muted/50 aria-expanded:bg-transparent",
               !day && "text-muted-foreground",
               invalid && "border-destructive",
             )}
@@ -129,7 +129,7 @@ export function StartsAtPicker({
           id="startsAtTime"
           aria-label={t("time")}
           aria-describedby={describedBy}
-          className="w-32 px-3 data-[size=default]:h-11"
+          className="w-full px-3 data-[size=default]:h-11"
         >
           <SelectValue />
         </SelectTrigger>
