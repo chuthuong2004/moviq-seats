@@ -5,6 +5,7 @@ What changed for people using or running Seats, and why. Newest first. Format: [
 ## Unreleased
 
 ### Added
+- **Date picker on "Create event"**: a calendar (past days disabled) and a time list in 15-minute steps, both in the event's time zone, replace the browser's date-time box. Organizers outside GMT+7 now type the time attendees will see.
 - **Production at https://seats.tangokit.cloud with CI/CD.** Every push to `main` runs the checks, builds the image into GHCR and deploys it to the VPS over an SSH key restricted to one deploy script, with healthcheck-based rollback and a smoke test (ADR 005, `docs/deployment.md`).
 - **Architecture document** (`docs/architecture.md`): context and container diagrams, data model and invariants, registration state machine, sequence diagrams for the critical flows, concurrency model, trade-offs, risk register, service-level targets and an evolution plan.
 - **"Your spot" on the event page.** After signing up, or opening your private link, on a device, the event page shows "You have a seat" or "You are #2 on the waitlist" with a link to your private page, instead of offering the form again. Uses an httpOnly cookie (ADR 002 update, AC15).
@@ -33,6 +34,9 @@ What changed for people using or running Seats, and why. Newest first. Format: [
 - The app port is published on 127.0.0.1 only, like Postgres and Mailpit, so the demo private links cannot be used from the local network.
 
 ### Fixed
+- Buttons, the language switch and other clickable controls show a pointer cursor.
+- The seats field accepts digits only: letters, signs and decimals can no longer be typed or pasted.
+- Vietnamese weekdays read "T5" everywhere; server and browser no longer disagree ("Th 5" / "Thứ 5").
 - Inputs no longer show an outline or ring on focus; the border turning seat blue is the indicator.
 - A full event's bar on the home page is amber, not a "complete" blue bar.
 - An organizer outside GMT+7 could store the wrong time without noticing: the date field now shows a live preview of what attendees will see ("Attendees will see: Mon 28 Dec 2026, 19:00 (GMT+7)").
@@ -49,6 +53,7 @@ What changed for people using or running Seats, and why. Newest first. Format: [
 - An idle database client error no longer crashes the process.
 
 ### Dependencies
+- `react-day-picker` and `date-fns`, through shadcn's `Calendar`: an accessible, keyboard-navigable calendar with Vietnamese and English locales. Writing one by hand would be more code to get keyboard and screen-reader support right.
 - `next-intl`: translations for Server Components, Client Components, Server Actions and emails, with ICU plurals. The smallest option that covers server-rendered errors and emails.
 - `@fontsource/be-vietnam-pro`: self-hosted font, no request to Google Fonts at runtime or build time.
 - The shadcn/ui stack, as installed by the shadcn CLI: components copied into `src/components/ui`, `radix-ui`, `lucide-react`, `sonner` (toasts), `class-variance-authority`, `cn` (shadcn's class merger, replaces clsx + tailwind-merge), `tw-animate-css`, and `shadcn` itself for its Tailwind base styles. `next-themes` comes with the sonner component; the app is light-only.

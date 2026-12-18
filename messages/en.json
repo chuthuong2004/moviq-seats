@@ -27,14 +27,18 @@
     "name": "Event name",
     "namePlaceholder": "Friday board game night",
     "startsAt": "Date and time",
-    "startsAtHint": "Attendees see it in {zone} time.",
+    "startsAtHint": "In {zone} time, the time attendees see.",
     "zone": "Ho Chi Minh City",
     "capacity": "Seats",
     "capacityHint": "When these are taken, new people join a waitlist.",
     "submit": "Create event",
     "pending": "Creating the event…",
     "startsAtPreview": "Attendees will see: {when}",
-    "createdToast": "Event created. Share this page's link to invite people."
+    "createdToast": "Event created. Share this page's link to invite people.",
+    "pickDate": "Pick a date",
+    "time": "Start time",
+    "calendarCaption": "{monthName} {year}",
+    "weekdaysShort": ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
   },
   "event": {
     "loading": "Loading event",

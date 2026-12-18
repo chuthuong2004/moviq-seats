@@ -104,12 +104,16 @@ Use the shadcn component before writing a custom one. Installed in `src/componen
 | Actions | `Button` (`default` = primary blue, `outline` = secondary, `destructive` = cancel) |
 | Surfaces | `Card` |
 | Forms | `Field`, `FieldLabel`, `FieldDescription`, `FieldError` with `Input` |
+| Dates and times | `Popover` + `Calendar` for the day (past days disabled, Monday first), `Select` for the time in 15-minute steps; both in the app's zone. Never the browser's `datetime-local` |
+| Numbers (seats) | `Input` with `inputMode="numeric"` that drops anything but digits as you type or paste; the server validates again |
 | Status | `Badge` (variants below), `Alert` |
 | Confirm a destructive action | `AlertDialog` |
 | Feedback after an action | `Sonner` toast |
 | Loading | `Skeleton` in `loading.tsx` files |
 
 App components in `src/components`: `SeatMap`, `StatusBadge`, `AvailabilityBadge`, `LocaleSwitcher`, `FlashToast`. Event times are always `formatEventTime()` inside `<time dateTime>`.
+
+Everything clickable shows a pointer cursor (`button`, `[role=button]`, options, labels); Tailwind 4 resets buttons to the default arrow, so `globals.css` sets it once.
 
 Status badges, always icon + words, never color alone:
 - Confirmed: success, check icon, "You have a seat"

@@ -27,14 +27,18 @@
     "name": "Tên sự kiện",
     "namePlaceholder": "Tối thứ Sáu chơi board game",
     "startsAt": "Ngày và giờ",
-    "startsAtHint": "Người tham gia sẽ thấy theo giờ {zone}.",
+    "startsAtHint": "Theo giờ {zone}, đúng giờ người tham gia thấy.",
     "zone": "TP. Hồ Chí Minh",
     "capacity": "Số chỗ",
     "capacityHint": "Khi hết chỗ, người đăng ký mới sẽ vào hàng chờ.",
     "submit": "Tạo sự kiện",
     "pending": "Đang tạo sự kiện…",
     "startsAtPreview": "Người tham gia sẽ thấy: {when}",
-    "createdToast": "Đã tạo sự kiện. Gửi link trang này để mời mọi người."
+    "createdToast": "Đã tạo sự kiện. Gửi link trang này để mời mọi người.",
+    "pickDate": "Chọn ngày",
+    "time": "Giờ bắt đầu",
+    "calendarCaption": "Tháng {monthNumber}, {year}",
+    "weekdaysShort": ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
   },
   "event": {
     "loading": "Đang tải sự kiện",

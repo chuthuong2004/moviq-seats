@@ -9,13 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { Locale } from "@/i18n/config";
-import { formatEventTime } from "@/lib/format";
-
-function toIso(local: string | undefined) {
-  if (!local) return "";
-  const date = new Date(local);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
-}
+import { formatEventTime, zonedDateTime } from "@/lib/format";
+import { StartsAtPicker } from "./starts-at-picker";
 
 export function CreateEventForm() {
   const t = useTranslations("newEvent");
@@ -23,10 +18,14 @@ export function CreateEventForm() {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createEventAction, {});
   const v = state.values ?? {};
   const e = state.errors ?? {};
-  // <input type="datetime-local"> has no time zone: the browser reads it in the organizer's own
-  // zone. Convert to an exact instant here so the server never guesses (spec A8), and show the
-  // result in the app's zone so an organizer elsewhere sees what attendees will see.
-  const [startsAtIso, setStartsAtIso] = useState(() => toIso(v.startsAtLocal));
+  // The picker works in the app's zone, so the organizer types the time attendees will see, and
+  // submits an exact instant so the server never guesses (spec A8).
+  const [startsAtIso, setStartsAtIso] = useState(() => {
+    const [day, time] = (v.startsAtLocal ?? "").split("T");
+    return day && time ? (zonedDateTime(day, time)?.toISOString() ?? "") : "";
+  });
+  // Digits only: letters, signs and decimals cannot be typed or pasted. The server validates again.
+  const [capacity, setCapacity] = useState(String(v.capacity ?? 20));
 
   return (
     <form action={formAction} noValidate>
@@ -54,19 +53,13 @@ export function CreateEventForm() {
         </Field>
 
         <Field data-invalid={!!e.startsAt || undefined}>
-          <FieldLabel htmlFor="startsAtLocal">{t("startsAt")}</FieldLabel>
-          <Input
-            id="startsAtLocal"
-            type="datetime-local"
-            name="startsAtLocal"
-            required
-            defaultValue={v.startsAtLocal}
-            aria-invalid={!!e.startsAt || undefined}
-            aria-describedby={e.startsAt ? "startsAt-error" : "startsAt-hint"}
-            className="h-11 w-fit"
-            onChange={(ev) => setStartsAtIso(toIso(ev.target.value))}
+          <FieldLabel htmlFor="startsAtDate">{t("startsAt")}</FieldLabel>
+          <StartsAtPicker
+            defaultLocal={v.startsAtLocal}
+            invalid={!!e.startsAt}
+            describedBy={e.startsAt ? "startsAt-error" : "startsAt-hint"}
+            onChange={setStartsAtIso}
           />
-          <input type="hidden" name="startsAt" value={startsAtIso} />
           {e.startsAt ? (
             <FieldError id="startsAt-error">{e.startsAt}</FieldError>
           ) : (
@@ -83,13 +76,14 @@ export function CreateEventForm() {
           <Input
             id="capacity"
             name="capacity"
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={1}
-            max={10000}
-            step={1}
+            pattern="[0-9]*"
+            autoComplete="off"
+            maxLength={5}
             required
-            defaultValue={v.capacity ?? 20}
+            value={capacity}
+            onChange={(ev) => setCapacity(ev.target.value.replace(/\D/g, "").slice(0, 5))}
             aria-invalid={!!e.capacity || undefined}
             aria-describedby={e.capacity ? "capacity-error" : "capacity-hint"}
             className="h-11 w-32"

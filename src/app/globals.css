@@ -81,6 +81,14 @@
   html {
     @apply font-sans;
   }
+  /* Tailwind 4 resets buttons to cursor: default; everything clickable shows a pointer. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="option"],
+  label[for],
+  summary {
+    cursor: pointer;
+  }
   body {
     @apply bg-background text-foreground antialiased;
     font-size: 0.9375rem;
