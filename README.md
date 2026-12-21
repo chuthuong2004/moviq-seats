@@ -6,7 +6,7 @@ Event sign-ups with a fair waitlist. Organizers create an event with a fixed num
 
 **Live:** https://seats.tangokit.cloud (demo data; deployed from `main` by CI/CD, see [docs/deployment.md](docs/deployment.md)). The live demo does not send email: your private link is shown right after you sign up. To see the sign-up and "a seat opened up" emails, run it locally and open Mailpit at http://localhost:8025.
 
-> **Reviewing the take-home?** Try the [live site](https://seats.tangokit.cloud), or run it locally with `docker compose up --build` ([Quick start](#quick-start)), then read [Take-home notes](#take-home-notes) for assumptions, trade-offs, time spent and AI usage. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
+> **Reviewing the take-home?** Try the [live site](https://seats.tangokit.cloud), or run it locally with `docker compose up --build` ([Quick start](#quick-start)), then read [Take-home notes](#take-home-notes) for assumptions, trade-offs, the extra feature, time spent and AI usage. Part 1 answers are in [PART1_ANSWERS.md](PART1_ANSWERS.md).
 
 ## Contents
 
@@ -184,7 +184,7 @@ deploy/                   production compose file and the server-side deploy scr
 
 ```bash
 docker compose up -d db
-npm test            # 35 tests
+npm test            # 39 tests
 ```
 
 The seat tests run real parallel transactions against Postgres, because overselling and double promotion only happen under real concurrency:
@@ -274,12 +274,19 @@ The brief left these open. Each is in [docs/spec.md](docs/spec.md) with its reas
 - **Two languages without locale URLs**: a cookie, then `Accept-Language`. Each registration stores its language so emails reach people in theirs.
 - **A single app, not a monorepo**: one deployable and one package. A monorepo would pay off once a second app (for example a React Native client) shares the seat rules or types.
 
+### Extra feature: English and Vietnamese
+
+The brief is in English, but most people signing up for events here read Vietnamese first. So the one extra feature I picked is full support for both languages: a switch in the header (or the browser's language on the first visit), every message and form error in both, dates in the local format, and a test that fails if a translation is missing. You can try it on the [live site](https://seats.tangokit.cloud) with the switch in the header.
+
+Everything else beyond the brief (the design system, the live deploy with CI/CD, the agent harness, emails that work locally in Mailpit) was done on purpose to show how I work on a real product, and is listed under Time spent.
+
 ### Time spent
 
-<!-- TODO before sending: replace the [fill in] values with real numbers. -->
-- Core brief (seat rules, tests, pages, Docker, first README): about **[fill in]** hours.
-- Then, on purpose, beyond the 3-hour guide: design system and UI, English and Vietnamese, production details, the agent harness and the review round: about **[fill in]** hours.
-- Part 1 answers: about **[fill in]** minutes.
+- Core brief (seat rules, tests, pages, Docker, first README): about 1 hour, with Claude Code.
+- Then, on purpose, beyond the 3-hour guide: design system and UI, emails, production deploy with CI/CD, the agent harness and the review round: about 4.5 hours.
+- Part 1 answers: about 30 minutes for the first draft, and about 1 hour on 21 Dec to make the details more accurate.
+
+Commit times: I committed the work in logical chunks at the end of each sitting, not as I went, so several commits share the same timestamp.
 
 ### AI usage notes
 
